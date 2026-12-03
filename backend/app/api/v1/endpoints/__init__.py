@@ -4,6 +4,7 @@ API v1 Endpoints Package.
 
 from app.api.v1.endpoints import (
     alerts,
+    autopilot,
     cameras,
     config,
     drone,
@@ -18,6 +19,7 @@ from app.api.v1.endpoints import (
 
 __all__ = [
     "alerts",
+    "autopilot",
     "cameras",
     "config",
     "drone",

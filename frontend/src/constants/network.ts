@@ -88,6 +88,14 @@ export const CHANNEL_POLL_INTERVAL_MS = 1500;
 export const CHANNEL_STATUS_PATH = "/stream/status";
 export const PRIMARY_CAMERA_PATH = "/stream/camera";
 export const CHANNEL_REPLAY_PATH = "/stream/replay";
+/** Drone mode (Manual / Auto) and the automatic follow mission. */
+export const AUTOPILOT_API = {
+  status: "/autopilot/status",
+  mode: "/autopilot/mode",
+  emergency: "/autopilot/emergency",
+  pollIntervalMs: 1000,
+  queryKey: ["autopilot"] as const,
+} as const;
 export const REID_API = { status: "/reid/status", retry: "/reid/retry", pollIntervalMs: 2000 } as const;
 export function getChannelStreamUrl(channel: "ground" | "aerial", revision: number, cameraId?: string) {
   return `/api/stream/video_feed?channel=${channel}&t=${revision}${cameraId ? `&camera_id=${encodeURIComponent(cameraId)}` : ""}`;

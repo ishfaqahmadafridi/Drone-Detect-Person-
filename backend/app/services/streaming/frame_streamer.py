@@ -87,13 +87,21 @@ class FrameStreamer:
         if self.on_invalidate is not None:
             self.on_invalidate()
 
-    def generate_frames(self):
+    def acquire(self):
+        """Register a consumer (a viewer or the autopilot); detection runs while any exist."""
         with self._condition:
             self._subscribers += 1
             if self._producer is None or not self._producer.is_alive():
                 self._producer = threading.Thread(target=self._produce, daemon=True, name="vision-producer")
                 self._producer.start()
             self._condition.notify_all()
+
+    def release(self):
+        with self._condition:
+            self._subscribers = max(0, self._subscribers - 1)
+
+    def generate_frames(self):
+        self.acquire()
         seen = -1
         try:
             while self.is_running:
@@ -107,8 +115,7 @@ class FrameStreamer:
                 if chunk is not None:
                     yield chunk
         finally:
-            with self._condition:
-                self._subscribers -= 1
+            self.release()
 
 
 __all__ = ["FrameStreamer"]

@@ -18,8 +18,8 @@ def _new_session(channel):
     session.set_view_mode(channel)
     session.fixed_view = channel
     session.frame_streamer.record_frames = False
-    from app.services.streaming.coordinator.reid_binding import bind_reid
-    bind_reid(session, is_active=lambda: _channels.get(channel) is session)
+    from app.services.streaming.coordinator.channel_binding import bind_channel
+    bind_channel(session, is_active=lambda: _channels.get(channel) is session)
     return session
 
 

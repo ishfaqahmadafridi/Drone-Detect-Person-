@@ -35,6 +35,7 @@ MANIFEST
 *.engine
 *.tflite
 *.weights
+*_openvino_model/
 !backend/models/mot20_yolo26s_pedestrian.pt
 !backend/models/visdrone_person_best.pt
 !backend/models/registry.json

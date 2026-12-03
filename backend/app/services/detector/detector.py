@@ -2,8 +2,7 @@
 Drone Person Detector: Multi-view YOLOv8 / YOLOv11 Computer Vision & Target Tracking Engine.
 """
 
-from typing import List, Dict, Tuple, Optional
-from collections import defaultdict, deque
+from typing import List, Dict, Optional
 import numpy as np
 
 try:
@@ -15,7 +14,9 @@ from app.core.config import DetectionConfig, FPS_WINDOW_SECONDS
 from app.core.constants import DEFAULT_CONFIDENCE_THRESHOLD, DEFAULT_IOU_THRESHOLD, DEFAULT_TRACKER_NAME
 from app.services.inference_service import inference_service, MultiViewInferenceService
 from app.services.tracking_service import tracking_service, TargetTrackerService
+from app.services.tracking.track_ids import install_unique_track_ids
 from app.services.annotation_service import TacticalFrameAnnotator
+from app.services.detector.box_parser import parse_boxes
 from app.services.detector.profiler import FPSProfiler
 
 
@@ -29,6 +30,7 @@ class DronePersonDetectorService:
         annotator: Optional[TacticalFrameAnnotator] = None,
         isolated: bool = False
     ):
+        install_unique_track_ids()  # Ground and aerial trackers share one process.
         self.config = config or DetectionConfig()
         self.inference = MultiViewInferenceService(device=self.config.device) if isolated else inference_service
         self.tracks = TargetTrackerService() if isolated else tracking_service
@@ -41,10 +43,6 @@ class DronePersonDetectorService:
         
         # FPS Profiler
         self._profiler = FPSProfiler(window_seconds=FPS_WINDOW_SECONDS)
-        
-        # Track trajectory history
-        max_trail = getattr(self.config, "track_trail_length", 30)
-        self.track_history = defaultdict(lambda: deque(maxlen=max_trail))
         
         # Dedicated Visual Frame Annotator
         self.annotator = annotator or TacticalFrameAnnotator(self.config)
@@ -70,7 +68,6 @@ class DronePersonDetectorService:
                     setattr(self.config, field, profile[key])
 
     def reset_tracking(self):
-        self.track_history.clear()
         self.tracks.reset()
         if hasattr(self.inference, "reset_tracking"):
             self.inference.reset_tracking()
@@ -115,71 +112,14 @@ class DronePersonDetectorService:
         target_classes = profile.get("person_classes", [0])
         tracker_file = profile.get("tracker", DEFAULT_TRACKER_NAME)
 
+        options = dict(source=frame, conf=conf_thresh, iou=iou_thresh, classes=target_classes,
+                       device=self.config.device, imgsz=self.config.img_size, verbose=False)
         if use_tracking:
-            results = model.track(
-                source=frame,
-                conf=conf_thresh,
-                iou=iou_thresh,
-                classes=target_classes,
-                device=self.config.device,
-                imgsz=self.config.img_size,
-                tracker=tracker_file,
-                persist=True,
-                verbose=False
-            )
+            results = model.track(tracker=tracker_file, persist=True, **options)
         else:
-            results = model.predict(
-                source=frame,
-                conf=conf_thresh,
-                iou=iou_thresh,
-                classes=target_classes,
-                device=self.config.device,
-                imgsz=self.config.img_size,
-                verbose=False
-            )
-
-        detected_persons: List[Dict] = []
-        self.untracked_detections = []
-        if not results or len(results) == 0:
-            return detected_persons
-
-        boxes = results[0].boxes
-        if boxes is None or len(boxes) == 0:
-            return detected_persons
-
-        for idx, box in enumerate(boxes):
-            xyxy = box.xyxy[0].cpu().numpy()
-            x1, y1, x2, y2 = map(int, xyxy)
-            conf = float(box.conf[0].cpu().numpy())
-            
-            has_track_id = box.id is not None and len(box.id) > 0
-            # An unconfirmed detection must never borrow a stable suspect ID.
-            if use_tracking and not has_track_id:
-                self.untracked_detections.append({
-                    "id": None, "bbox": [x1, y1, x2, y2], "conf": conf,
-                    "is_intruder": False,
-                })
-                continue
-            track_id = int(box.id[0].cpu().numpy()) if has_track_id else (idx + 1)
-            cx = int((x1 + x2) / 2)
-            cy = int((y1 + y2) / 2)
-            fx = cx
-            fy = y2
-
-            self.track_history[track_id].append((fx, fy))
-
-            detected_persons.append({
-                'id': track_id,
-                'bbox': [x1, y1, x2, y2],
-                'conf': conf,
-                'center': (cx, cy),
-                'foot': (fx, fy),
-                'width': x2 - x1,
-                'height': y2 - y1,
-                'is_intruder': False
-            })
-
-        return self.tracks.update_tracks(detected_persons)
+            results = model.predict(**options)
+        detected_persons, self.untracked_detections = parse_boxes(results, use_tracking)
+        return self.tracks.update_tracks(detected_persons)  # Also prunes people who left.
 
     def draw_annotations(
         self,
@@ -201,5 +141,4 @@ class DronePersonDetectorService:
             threat_level=threat_level,
             alert_msg=alert_msg,
             fps=self.fps,
-            track_history=self.track_history
         )

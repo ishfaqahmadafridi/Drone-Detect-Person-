@@ -89,6 +89,20 @@ Configure `.env`, then run the same model-download and Uvicorn commands shown ab
 
 </details>
 
+<details>
+<summary>Faster detection on Intel CPUs (optional)</summary>
+
+OpenVINO runs the same verified models about 1.7–2.5× faster on Intel CPUs, with identical detections. After downloading the models:
+
+```sh
+python -m pip install -r requirements-openvino.txt
+python scripts/export_openvino.py
+```
+
+Set `DETECTION_RUNTIME=openvino` in `.env` and restart the backend. The log shows `Loading OpenVINO model`. If the package or a current export is missing, the backend logs a warning and uses PyTorch. Re-run the export after replacing a checkpoint.
+
+</details>
+
 ### 2. Start the dashboard
 
 In a separate terminal, from the repository root:

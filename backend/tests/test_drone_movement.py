@@ -306,3 +306,32 @@ def test_expired_lease_takeover_reserves_the_new_operator(control):
         control.service.connect(uuid4())
     assert error.value.status_code == 409
     assert control.service.owner == replacement
+
+
+def test_a_slow_connect_never_blocks_status_or_a_second_connect():
+    """An unreachable drone makes the handshake take ~30 s; nothing else may wait for it."""
+    import threading
+    import time
+
+    entered, finish = threading.Event(), threading.Event()
+    transport = Mock()
+    transport.telemetry.return_value = None
+    transport.connect.side_effect = lambda: (entered.set(), finish.wait(5))
+    service = DroneMovementController(replace(TelloControlConfig(), mode="simulation"), transport)
+    service._thread = Mock(is_alive=lambda: True)
+    owner = uuid4()
+    worker = threading.Thread(target=service.connect, args=(owner,))
+    worker.start()
+    try:
+        assert entered.wait(2)
+        started = time.monotonic()
+        assert not service.status().connected
+        with pytest.raises(HTTPException) as busy:
+            service.connect(uuid4(), takeover=True)
+        assert busy.value.status_code == 409
+        assert time.monotonic() - started < 0.5
+    finally:
+        finish.set()
+        worker.join(2)
+    assert service.is_owner(owner)
+    service.close()

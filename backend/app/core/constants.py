@@ -8,6 +8,15 @@ ROOT_DIR = os.path.dirname(BASE_DIR)
 DEFAULT_IOU_THRESHOLD = 0.45
 DEFAULT_TRACKER_NAME = "bytetrack.yaml"
 
+# Detection runtimes. OpenVINO copies are exported with dynamic input shapes so they
+# letterbox exactly like PyTorch for any frame aspect ratio (Tello 4:3, 16:9, portrait).
+DETECTION_RUNTIME_PYTORCH = "pytorch"
+DETECTION_RUNTIME_OPENVINO = "openvino"
+DETECTION_RUNTIMES = frozenset({DETECTION_RUNTIME_PYTORCH, DETECTION_RUNTIME_OPENVINO})
+OPENVINO_MODEL_SUFFIX = "_openvino_model"
+OPENVINO_SOURCE_DIGEST_FILE = "source.sha256"
+OPENVINO_EXPORT_IMAGE_SIZE = 640
+
 class AlertLevel:
     CLEAR = "CLEAR"               # 0 targets detected in airspace
     MONITORING = "MONITORING"     # 1 target detected (routine surveillance)
@@ -24,6 +33,25 @@ DEFAULT_SNAPSHOT_COOLDOWN_SECONDS = 3.0
 
 TRACKING_MODE_AUTO = "auto"
 TRACKING_MODE_MANUAL = "manual"
+
+# Camera perspectives (channels).
+VIEW_GROUND = "ground"
+VIEW_AERIAL = "aerial"
+
+# Who flies the drone (Settings -> Drone mode). Manual after every restart.
+FLIGHT_MODE_MANUAL = "manual"
+FLIGHT_MODE_AUTO = "auto"
+
+# Auto flight logs: <LOGS_DIR>/autopilot/flight-YYYYmmdd-HHMMSS.jsonl (override with FOLLOW_LOG_DIR).
+AUTOPILOT_LOG_SUBDIR = "autopilot"
+AUTOPILOT_LOG_PREFIX = "flight-"
+
+# Drone controller connection modes and flight states.
+DRONE_CONTROL_MODE_SIMULATION = "simulation"
+DRONE_CONTROL_MODE_TELLO = "tello"
+FLIGHT_STATE_LANDED = "landed"
+FLIGHT_STATE_AIRBORNE = "airborne"
+FLIGHT_STATE_UNKNOWN = "unknown"
 
 DEFAULT_GROUND_MODEL_NAME = "yolo26n.pt"
 DEFAULT_AERIAL_MODEL_NAME = "visdrone_person_best.pt"
@@ -111,6 +139,10 @@ TELLO_ACK_OK = "ok"
 TELLO_FLIGHT_COMMANDS = frozenset({TELLO_CMD_TAKEOFF, TELLO_CMD_LAND})
 TELLO_RECV_BUFFER_BYTES = 1024
 TELLO_MAX_DRAIN_PACKETS = 64
+
+# Source types with special meaning outside the source factory.
+SOURCE_TYPE_SYNTHETIC = "synthetic"  # Procedural fallback: never a real camera.
+SOURCE_TYPE_TELLO = "tello"
 
 # Source families preserve aerial UAV and ground perimeter perspectives.
 STREAM_SOURCE_TYPES_BY_VIEW = {

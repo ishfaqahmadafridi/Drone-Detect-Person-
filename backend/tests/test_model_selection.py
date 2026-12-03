@@ -105,7 +105,6 @@ class TestModelSelection(unittest.TestCase):
         detector.config.confidence_threshold = 0.42
         detector.process_frame(frame, use_tracking=False)
         self.assertEqual(aerial.predict.call_args.kwargs["conf"], 0.42)
-        detector.track_history[7].append((10, 10))
 
         detector.set_view("ground")
         ground = detector.model
@@ -118,7 +117,6 @@ class TestModelSelection(unittest.TestCase):
         self.assertEqual(ground_options["iou"], 0.50)
         self.assertEqual(detector.config.model_name, "yolo26n.pt")
         self.assertEqual(detector.engine, "YOLO26n + ByteTrack")
-        self.assertFalse(detector.track_history)
         self.tracking.reset.assert_called_once()
 
         detector.set_view("aerial")

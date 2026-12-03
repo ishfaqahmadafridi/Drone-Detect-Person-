@@ -20,3 +20,15 @@ it("encodes credentials and builds phone URLs from the configured preset", () =>
   const phone = { ...GROUND_SENSOR_DEFAULTS, ...GROUND_PHONE_PRESET, deviceCategory: "mobile_phone" as const };
   expect(groundSensorUrl(phone)).toBe(`http://${phone.host}:${phone.port}${phone.streamPath}`);
 });
+
+it("describes the wizard choices in plain words", async () => {
+  const { groundPlaceholderKey, groundReviewMedium, isUsbCapture } = await import("@/utils/groundSensorConfig");
+  const { GROUND_WIZARD_UI } = await import("@/constants/tactical");
+  const phone = { ...GROUND_SENSOR_DEFAULTS, deviceCategory: "mobile_phone" as const };
+  expect(groundPlaceholderKey(GROUND_SENSOR_DEFAULTS)).toBe("wall");
+  expect(groundPlaceholderKey(phone)).toBe("phone");
+  expect(groundReviewMedium(phone)).toBe(GROUND_WIZARD_UI.review.media.phone);
+  expect(groundReviewMedium({ ...GROUND_SENSOR_DEFAULTS, connectionType: "wireless" })).toBe(GROUND_WIZARD_UI.review.media.wireless);
+  expect(isUsbCapture({ ...GROUND_SENSOR_DEFAULTS, wiredSubtype: "usb_direct" })).toBe(true);
+  expect(GROUND_WIZARD_UI.fields.host.placeholder.phone).toBe(GROUND_PHONE_PRESET.host);
+});

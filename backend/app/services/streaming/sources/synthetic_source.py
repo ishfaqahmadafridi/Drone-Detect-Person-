@@ -25,12 +25,16 @@ class SyntheticFrameSource(BaseFrameSource):
     ):
         self.stream = LiveSimulationStream(width=width, height=height, num_people=num_people)
         self.frame_interval_seconds = frame_interval_seconds
+        self._next_frame_at = 0.0
 
     def read_frame(self) -> Tuple[bool, Optional[np.ndarray]]:
-        ret, frame = self.stream.read_frame()
+        """Paced to one frame per interval; time spent on detection counts toward the wait."""
         if self.frame_interval_seconds > 0:
-            time.sleep(self.frame_interval_seconds)
-        return ret, frame
+            now = time.monotonic()
+            if self._next_frame_at > now:
+                time.sleep(self._next_frame_at - now)
+            self._next_frame_at = max(now, self._next_frame_at) + self.frame_interval_seconds
+        return self.stream.read_frame()
 
     def set_view_mode(self, view_mode: str) -> str:
         return self.stream.set_view_mode(view_mode)

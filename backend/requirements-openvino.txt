@@ -1,0 +1,3 @@
+# Optional Intel CPU acceleration for YOLO detection (DETECTION_RUNTIME=openvino).
+# After installing, run: python scripts/export_openvino.py
+openvino==2025.4.1

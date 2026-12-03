@@ -19,7 +19,7 @@ from app.services.streaming.coordinator.perspective_controller import Perspectiv
 from app.services.streaming.coordinator.flight_controller import DroneFlightController
 from app.services.streaming.coordinator.lifecycle_controller import StreamLifecycleController
 from app.services.streaming.coordinator.selection_controller import TargetSelectionController
-from app.services.streaming.coordinator.reid_binding import bind_reid
+from app.services.streaming.coordinator.channel_binding import bind_channel
 
 
 class StreamManagerService:
@@ -79,7 +79,7 @@ class StreamManagerService:
             self.tracking_manager, self.frame_streamer.selection
         )
         if not isolated:
-            bind_reid(self)
+            bind_channel(self, autopilot=False)  # Only the named channels drive the drone.
 
     # -------------------------------------------------------------------------
     # Core Subsystem Properties

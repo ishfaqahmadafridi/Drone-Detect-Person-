@@ -1,0 +1,11 @@
+flowchart LR
+    REF["Wanted:<br/>box at image centre,<br/>box height = target"] --> SUM(("Σ error"))
+    SUM --> PX["left_right = Kx × horizontal error"]
+    SUM --> PZ["forward_back = Kz × distance error"]
+    PX --> LIM["Dead-band<br/>+ limit to TELLO_MAX_RC_POWER"]
+    PZ --> LIM
+    LIM --> RC["rc command<br/>20 Hz"]
+    RC --> DR["Tello moves"]
+    DR --> CAMF["Drone camera frame"]
+    CAMF --> DET["YOLO11n + BoT-SORT<br/>locked person's box"]
+    DET -- "measured box" --> SUM

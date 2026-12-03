@@ -1,0 +1,23 @@
+flowchart TD
+    S((" ")) --> A["Wall camera detects people<br/>YOLO26n + ByteTrack"]
+    A --> M{"Mode?"}
+    M -- "Auto" --> AU["System picks target<br/>(first person / enters zone)"]
+    M -- "Manual" --> MA["Operator clicks person"]
+    AU --> F["Collect 8 crops → X-TFCLIP fingerprint"]
+    MA --> F
+    F --> P{"Pre-flight OK?<br/>battery · video · landed"}
+    P -- "No" --> X["Show reason, stay landed"] --> E((("●")))
+    P -- "Yes" --> T["Auto take-off, climb to search height"]
+    T --> SR["Search: slow 360° turn"]
+    SR --> V{"Same person?<br/>score · margin · 2 of 3"}
+    V -- "No" --> TO{"Search time up?"}
+    TO -- "No" --> SR
+    TO -- "Yes" --> L["Land"]
+    V -- "Yes" --> FO["Follow: left/right · forward/back"]
+    FO --> LS{"Person lost?"}
+    LS -- "No" --> FO
+    LS -- "Yes" --> H["Hover & re-find"]
+    H --> RF{"Found within limit?"}
+    RF -- "Yes" --> FO
+    RF -- "No" --> L
+    L --> E
