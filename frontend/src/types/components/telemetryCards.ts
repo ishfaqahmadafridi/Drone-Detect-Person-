@@ -1,3 +1,4 @@
+import type { Detection } from "../common";
 
 // ==========================================
 // 3. Telemetry Cards Component Props
@@ -33,4 +34,27 @@ export interface TelemetryCardMetrics {
 
 export interface TelemetryCardDefinition extends TelemetryCardTileProps {
   id: string;
+}
+
+export interface PersonsModalHeaderProps {
+  viewMode: "aerial" | "ground";
+  onClose: () => void;
+}
+
+export interface PersonsMetricsRibbonProps {
+  total: number;
+  intruders: number;
+  trackingMode: "auto" | "manual";
+}
+
+export interface PersonCardProps {
+  person: Detection;
+  selected: boolean;
+  /** Present only when locking is possible (manual tracking on the ground camera). */
+  onToggleLock?: () => void;
+  lockPending: boolean;
+}
+
+export interface PersonsModalFooterProps {
+  onClose: () => void;
 }

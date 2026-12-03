@@ -1,6 +1,5 @@
 import unittest
 import numpy as np
-from collections import defaultdict, deque
 from types import SimpleNamespace
 from unittest.mock import Mock
 from app.core.config import DetectionConfig
@@ -18,7 +17,6 @@ class TestDetectorAndAnnotation(unittest.TestCase):
         detector.inference.get_profile.return_value = {"person_classes": [0]}
         detector.tracks = Mock()
         detector.tracks.update_tracks.side_effect = lambda persons: persons
-        detector.track_history = defaultdict(deque)
         coords, score = Mock(), Mock()
         coords.cpu.return_value.numpy.return_value = np.array([5, 5, 40, 70])
         score.cpu.return_value.numpy.return_value = np.array(.8)
@@ -34,6 +32,17 @@ class TestDetectorAndAnnotation(unittest.TestCase):
         detector.model.track.return_value = []
         detector.process_frame(frame)
         self.assertEqual(detector.untracked_detections, [])
+
+    def test_trails_render_from_tracking_service_trajectory(self):
+        """Trails use the TTL-pruned trajectory attached by TargetTrackerService (single source)."""
+        frame = np.zeros((120, 160, 3), dtype=np.uint8)
+        person = {"id": 3, "bbox": [60, 40, 80, 100], "conf": 0.9, "center": (70, 70),
+                  "trajectory": [(10, 110), (40, 105), (70, 100)]}
+        trails_on = DetectionConfig(show_track_trails=True, show_boxes=False)
+        trails_off = DetectionConfig(show_track_trails=False, show_boxes=False)
+        drawn = TacticalFrameAnnotator(trails_on).draw_annotations(frame, [person], [], None, "CLEAR", "")
+        hidden = TacticalFrameAnnotator(trails_off).draw_annotations(frame, [person], [], None, "CLEAR", "")
+        self.assertGreater(np.count_nonzero(drawn[100:112, 5:75]), np.count_nonzero(hidden[100:112, 5:75]))
 
     def test_fps_profiler(self):
         profiler = FPSProfiler(window_seconds=0.01)

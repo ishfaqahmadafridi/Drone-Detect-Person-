@@ -5,7 +5,7 @@ Target Tracker Engine: Multi-Object Track History & Velocity Vector Estimation.
 import time
 import math
 import threading
-from typing import List, Dict, Optional, Tuple
+from typing import List, Dict
 from collections import defaultdict, deque
 
 
@@ -28,8 +28,9 @@ class TargetTrackerService:
     ) -> List[Dict]:
         """
         Enriches detected persons with historical trajectory and velocity vector.
+        `timestamp` is a monotonic clock reading; wall-clock jumps must not distort speed or TTL.
         """
-        now = timestamp if timestamp > 0 else time.time()
+        now = timestamp if timestamp > 0 else time.monotonic()
         with self.lock:
             # Housekeeping: prune old tracks exceeding TTL
             stale_ids = [tid for tid, seen in self.last_seen.items() if (now - seen) > self.ttl_seconds]

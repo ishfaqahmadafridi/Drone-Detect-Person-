@@ -25,18 +25,25 @@ class DroneMovementController:
         self._stop = threading.Event()
         self._thread = None
         self._expiry_sent = False
+        self._connecting = False  # A handshake is running outside the lock.
+        self._closed = False
 
     def _require_owner(self, session_id):
         if not self.connected or self.owner != session_id:
             raise HTTPException(409, "Connect this control session first.")
 
-    def connect(self, session_id, confirmed_landed=False):
+    def connect(self, session_id, confirmed_landed=False, takeover=False):
+        """`takeover` is for an explicit operator decision (switching to Auto mode) only.
+
+        The network handshake runs outside the lock, so status polls, other sessions
+        and shutdown never wait for an unreachable drone.
+        """
         with self.lock:
             if self.flight_state == "unknown" and not confirmed_landed:
                 raise HTTPException(409, "Confirm the drone is physically on the ground before reconnecting.")
             if self.connected:
                 if self.owner != session_id:
-                    if not self._expired():
+                    if not takeover and not self._expired():
                         raise HTTPException(409, "Another operator is controlling this drone.")
                     self.owner, self.sequence = session_id, -1
                     self.axes = DroneControlAxes()
@@ -45,11 +52,21 @@ class DroneMovementController:
                 if confirmed_landed and self.flight_state == "unknown":
                     self.flight_state, self.error = "landed", ""
                 return self.status()
-            try:
-                self.transport.connect()
-            except Exception as exc:
+            if self._connecting:
+                raise HTTPException(409, "A connection attempt is already in progress.")
+            self._connecting = True
+        try:
+            self.transport.connect()
+        except Exception as exc:
+            with self.lock:
+                self._connecting = False
                 self.error = str(exc)
-                raise HTTPException(503, f"Tello connection failed: {exc}") from exc
+            raise HTTPException(503, f"Tello connection failed: {exc}") from exc
+        with self.lock:
+            self._connecting = False
+            if self._closed:
+                self.transport.close()
+                raise HTTPException(503, "Drone control is shutting down.")
             if confirmed_landed and self.flight_state == "unknown":
                 self.flight_state = "landed"
             self.owner, self.sequence = session_id, -1
@@ -96,6 +113,19 @@ class DroneMovementController:
                 self._fail(exc)
                 raise HTTPException(503, f"Tello movement send failed: {exc}") from exc
             return self.status()
+
+    def is_owner(self, session_id):
+        with self.lock:
+            return self.connected and self.owner == session_id
+
+    def release(self, session_id):
+        """Stop moving and let the next operator who connects take over. Stays connected."""
+        with self.lock:
+            if self.owner != session_id:
+                return
+            self.owner, self.sequence = None, -1
+            self.axes = DroneControlAxes()
+            self.updated = None
 
     def _expired(self):
         return self.updated is None or self.clock() - self.updated >= self.config.input_timeout
@@ -201,6 +231,7 @@ class DroneMovementController:
     def close(self):
         self._stop.set()
         with self.lock:
+            self._closed = True
             try:
                 if self.connected:
                     self.transport.send_rc(DroneControlAxes())

@@ -4,6 +4,7 @@
 
 export * from "./common";
 export * from "./droneControl";
+export * from "./autopilot";
 export * from "./avionics";
 export * from "./telemetry";
 export * from "./incidents";

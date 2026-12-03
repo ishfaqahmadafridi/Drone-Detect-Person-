@@ -1,0 +1,22 @@
+stateDiagram-v2
+    [*] --> Idle
+    Idle --> TargetReady: Auto rule fires / operator clicks
+    TargetReady --> TakingOff: fingerprint ready and pre-flight OK
+    TakingOff --> Searching: reached search height
+    Searching --> Verifying: drone sees people
+    Verifying --> Searching: no match
+    Verifying --> Following: match confirmed
+    Following --> Reacquiring: person lost
+    Reacquiring --> Following: found again
+    Reacquiring --> Landing: lost too long
+    Searching --> Landing: timeout or low battery
+    Following --> Landing: low battery or mission ended
+    Landing --> Idle: landed
+    Idle --> Manual: move button
+    Searching --> Manual: move button
+    Following --> Manual: move button
+    Manual --> Idle: operator lands
+    note right of Manual
+        Any state can also go to
+        Emergency (motors off)
+    end note

@@ -43,8 +43,10 @@ def draw_detections_and_trails(
         tag = (f"Person #{pid} {conf:.0%}" if pid is not None else f"Person {conf:.0%} (pending ID)") + (" SELECTED" if is_selected else "")
 
         # Render motion trails
-        if config.show_track_trails and track_history and pid in track_history:
-            points = list(track_history[pid])
+        # Trails come from the tracking service (TTL-pruned); an explicit history overrides it.
+        trail = track_history.get(pid) if track_history else person.get("trajectory")
+        if config.show_track_trails and trail:
+            points = [tuple(map(int, point)) for point in list(trail)[-config.track_trail_length:]]
             for i in range(1, len(points)):
                 alpha = i / len(points)
                 thickness = int(1 + alpha * 2)

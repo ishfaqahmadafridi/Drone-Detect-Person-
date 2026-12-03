@@ -25,3 +25,5 @@ export * from "./useDroneKeyboard";
 export * from "./useConnections";
 export * from "./useDetectionSettings";
 export * from "./useStorageSettings";
+export * from "./useFlightMode";
+export * from "./useDetectedPersons";

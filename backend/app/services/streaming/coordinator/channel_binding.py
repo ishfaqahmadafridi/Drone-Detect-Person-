@@ -1,8 +1,14 @@
-"""Connect stream events to cross-camera identity tracking."""
+"""Connect a channel's stream events to cross-camera identity tracking and the autopilot.
+
+The pipeline has one clean-frame observer slot; this binding fans it out so neither consumer
+needs its own video loop.
+"""
+import logging
 
 
-def bind_reid(session, is_active=None):
+def bind_channel(session, is_active=None, autopilot=True):
     from app.services.reid.service import reid_service
+    from app.services.autopilot.service import autopilot_service
 
     def active():
         return is_active is None or is_active()
@@ -11,9 +17,15 @@ def bind_reid(session, is_active=None):
         return getattr(session, "fixed_view", None) or session.config.view_mode
 
     def observe(frame, detections, frame_idx, source_type, selected_ids):
-        if active():
-            reid_service.observe(view(), frame, detections,
-                                 frame_idx, source_type, selected_ids)
+        if not active():
+            return
+        if autopilot:
+            try:
+                autopilot_service.observe(view(), frame, detections, source_type)
+            except Exception:
+                logging.exception("Autopilot frame hook failed; detection continues")
+        reid_service.observe(view(), frame, detections,
+                             frame_idx, source_type, selected_ids)
 
     def invalidate():
         if active():

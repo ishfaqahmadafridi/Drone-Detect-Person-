@@ -1,0 +1,32 @@
+/** Connections page: the one drone and the ground camera fleet, with what is live right now. */
+export const CONNECTIONS_UI = {
+  pageClass: "flex flex-col gap-5",
+  gridClass: "grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,360px)_minmax(0,1fr)]",
+  detailsClass: "grid grid-cols-1 divide-y divide-slate-800 rounded-lg border border-slate-800",
+  detailRowClass: "flex items-center justify-between gap-3 px-3 py-2.5 text-sm",
+  detailTermClass: "text-xs text-slate-400",
+  detailValueClass: "truncate text-right font-medium text-slate-100",
+  noteClass: "text-xs leading-relaxed text-slate-400",
+  rowClass: "flex flex-wrap items-center justify-between gap-3 px-3 py-3",
+  rowMainClass: "flex min-w-0 items-center gap-3",
+  rowIconClass: "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-slate-300",
+  rowNameClass: "truncate text-sm font-medium text-slate-100",
+  rowMetaClass: "truncate text-xs text-slate-400",
+  rowActionsClass: "flex items-center gap-2",
+  pillClass: {
+    on: "inline-flex items-center gap-1 rounded-full bg-emerald-900 px-2 py-0.5 text-xs font-medium text-emerald-700",
+    off: "inline-flex items-center gap-1 rounded-full bg-slate-900 px-2 py-0.5 text-xs font-medium text-slate-400",
+    warn: "inline-flex items-center gap-1 rounded-full bg-amber-900 px-2 py-0.5 text-xs font-medium text-amber-700",
+  },
+  formClass: "grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_auto]",
+  inputClass: "min-h-10 rounded-lg border border-slate-700 bg-white px-3 text-sm text-slate-100 placeholder:text-slate-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-blue-600",
+  formLabelClass: "text-xs font-medium text-slate-400",
+  deviceLabels: {
+    drone_uav: "Drone camera",
+    poe_cctv: "Wired CCTV",
+    wifi_cctv: "Wi-Fi CCTV",
+    mobile_phone: "Phone camera",
+  },
+  cameraStatusLabels: { ONLINE: "Online", STANDBY: "Standby", CONNECTING: "Connecting", OFFLINE: "Offline" },
+  droneStatusPollMs: 3000,
+} as const;

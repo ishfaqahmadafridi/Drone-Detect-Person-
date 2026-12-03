@@ -14,11 +14,13 @@ from app.api.v1.endpoints import ws
 from app.core.config import SNAPSHOTS_DIR, RECORDINGS_DIR, API_HOST, API_PORT, API_RELOAD
 from app.services.reid.service import reid_service
 from app.services.drone_control.controller import drone_movement_controller
+from app.services.autopilot.service import autopilot_service
 
 
 @asynccontextmanager
 async def lifespan(application):
     yield
+    autopilot_service.close()  # Stop the mission before the controller it commands.
     drone_movement_controller.close()
     reid_service.close()
 

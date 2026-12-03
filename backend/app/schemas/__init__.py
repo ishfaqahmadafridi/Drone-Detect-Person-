@@ -15,6 +15,13 @@ from app.schemas.config import (
     TrackingModeRequest,
     TargetSelectRequest,
 )
+from app.schemas.autopilot import (
+    AutopilotCheck,
+    AutopilotCheckKey,
+    AutopilotPhase,
+    AutopilotStatus,
+    FlightModeRequest,
+)
 from app.schemas.drone import (
     DroneCommandRequest,
     DroneCommandResponse,
@@ -40,6 +47,11 @@ __all__ = [
     "StreamTestConnectionResponse",
     "TrackingModeRequest",
     "TargetSelectRequest",
+    "AutopilotCheck",
+    "AutopilotCheckKey",
+    "AutopilotPhase",
+    "AutopilotStatus",
+    "FlightModeRequest",
     "DroneCommandRequest",
     "DroneCommandResponse",
     "DetectionItem",

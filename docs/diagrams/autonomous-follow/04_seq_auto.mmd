@@ -1,0 +1,26 @@
+sequenceDiagram
+    autonumber
+    participant W as Wall camera<br/>YOLO26n + ByteTrack
+    participant S as Target rule
+    participant R as ReID<br/>X-TFCLIP
+    participant M as Mission controller
+    participant D as Tello drone
+    W->>S: Person ID 12 detected
+    S->>S: Auto rule: first person / enters zone
+    S->>R: Collect 8 crops of ID 12
+    R-->>M: Fingerprint ready
+    M->>M: Pre-flight checks
+    M->>D: takeoff, then rc up
+    loop Search
+        M->>D: rc yaw (turn slowly)
+        D-->>M: Video → aerial detections
+        M->>R: Compare candidates with fingerprint
+        R-->>M: Scores
+    end
+    M->>M: Match confirmed (score, margin, 2 of 3)
+    loop Follow at 20 Hz
+        M->>D: rc left_right, forward_back
+    end
+    alt Person lost too long or low battery
+        M->>D: land
+    end

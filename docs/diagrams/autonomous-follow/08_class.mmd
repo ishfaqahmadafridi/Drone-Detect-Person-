@@ -1,0 +1,60 @@
+classDiagram
+    direction LR
+    class MissionController {
+        <<new>>
+        -state: MissionState
+        -target: TargetReference
+        +start(mode, target_id)
+        +stop()
+        +on_frame(aerial_detections)
+        +status() MissionStatus
+    }
+    class TargetSelector {
+        <<new>>
+        +pick_auto(ground_detections) int
+        +pick_manual(click) int
+    }
+    class SearchPattern {
+        <<new>>
+        +next_command(elapsed) DroneControlAxes
+    }
+    class MatchVerifier {
+        <<new>>
+        -min_similarity: float
+        -min_margin: float
+        +update(scores) int|None
+    }
+    class FollowController {
+        <<new>>
+        -gain_x: float
+        -gain_distance: float
+        -deadband: float
+        +command(box, frame_size) DroneControlAxes
+    }
+    class SafetyMonitor {
+        <<new>>
+        +check(telemetry, video_age) SafetyAction
+    }
+    class ReIDService {
+        <<existing>>
+        +select(ids)
+        +snapshot() ReIDStatus
+    }
+    class DroneMovementController {
+        <<existing>>
+        +action(session, action)
+        +input(request)
+        +emergency(session)
+    }
+    class DronePersonDetectorService {
+        <<existing>>
+        +process_frame(frame) List~Dict~
+    }
+    MissionController --> TargetSelector
+    MissionController --> SearchPattern
+    MissionController --> MatchVerifier
+    MissionController --> FollowController
+    MissionController --> SafetyMonitor
+    MissionController ..> ReIDService : uses scores
+    MissionController ..> DroneMovementController : sends rc / takeoff / land
+    MissionController ..> DronePersonDetectorService : reads boxes

@@ -15,5 +15,6 @@
     "**/.DS_Store": true,
     "**/__pycache__": true,
     "**/.pytest_cache": true
-  }
+  },
+  "python.terminal.useEnvFile": true
 }

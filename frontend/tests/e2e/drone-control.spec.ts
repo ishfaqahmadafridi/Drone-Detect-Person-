@@ -28,6 +28,7 @@ test.beforeEach(async ({ page, request }) => {
     else if (url.pathname.endsWith("/reid/status")) body = { status: "disabled", targets: [], candidates: [], gallery_tracks: 0, threshold_configured: false };
     else if (url.pathname.endsWith("/stream/status")) body = telemetry;
     else if (url.pathname.endsWith("/tracking/status")) body = { mode: "auto", selected_ids: [] };
+    else if (url.pathname.endsWith("/autopilot/status")) body = { mode: "manual", phase: "off", message: "", checks: [], ground_target_id: null, locked_track_id: null, similarity: null };
     await route.fulfill({ json: body });
   });
   await page.goto("/drone");
@@ -278,4 +279,19 @@ test("fullscreen actions work and follow native browser exit", async ({ page }) 
   await page.evaluate(() => document.exitFullscreen());
   await expect.poll(() => page.evaluate(() => document.fullscreenElement === null)).toBe(true);
   await expect(toolbar.getByRole("button", { name: "Fullscreen", exact: true })).toHaveAttribute("aria-pressed", "false");
+});
+
+test("Auto mode replaces the sticks with live status, EMERGENCY and a handover button", async ({ page }) => {
+  const following = {
+    mode: "auto", phase: "following", message: "", ground_target_id: 3, locked_track_id: 4, similarity: 0.81,
+    checks: [{ key: "drone", ok: true }, { key: "drone_camera", ok: true }, { key: "wall_camera", ok: false },
+      { key: "matching", ok: true }, { key: "battery", ok: true }],
+  };
+  await page.route("**/api/autopilot/status", route => route.fulfill({ json: following }));
+  const panel = page.getByRole("region", { name: "Tello movement controls" });
+  await expect(panel.getByText("Following the person")).toBeVisible();
+  await expect(panel.getByText("The demo video does not count. Pick a USB webcam or phone camera in Connections.")).toBeVisible();
+  await expect(panel.getByRole("button", { name: /EMERGENCY/ })).toBeEnabled();
+  await expect(panel.getByRole("button", { name: "Take manual control" })).toBeEnabled();
+  await expect(panel.getByRole("button", { name: "Connect controls", exact: true })).toHaveCount(0);
 });

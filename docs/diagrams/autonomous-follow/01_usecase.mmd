@@ -1,0 +1,30 @@
+flowchart LR
+    OP(["👤 Operator"])
+    WC(["📷 Wall camera"])
+    TD(["🚁 Tello drone"])
+    subgraph SYS["Drone Clock system"]
+        direction LR
+        subgraph OPS["Operator use cases"]
+            direction TB
+            UC1(("Turn Auto chase ON"))
+            UC2(("Choose mode<br/>Auto / Manual"))
+            UC3(("Click target<br/>(Manual)"))
+            UC9(("Take over /<br/>Emergency stop"))
+        end
+        UC4(("Detect & track<br/>people"))
+        UC5(("Auto-select target<br/>(Auto)"))
+        UC6(("Search area"))
+        UC7(("Verify same<br/>person"))
+        UC8(("Follow person"))
+    end
+    OP --- UC1
+    OP --- UC2
+    OP --- UC3
+    OP --- UC9
+    WC --- UC4
+    UC4 -. "«include»" .-> UC5
+    UC5 --> UC6
+    UC3 --> UC6
+    UC6 --> UC7 --> UC8
+    UC6 --- TD
+    UC8 --- TD

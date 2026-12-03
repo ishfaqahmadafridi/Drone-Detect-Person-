@@ -1,0 +1,19 @@
+sequenceDiagram
+    autonumber
+    actor O as Operator
+    participant W as Wall camera<br/>YOLO26n + ByteTrack
+    participant R as ReID<br/>X-TFCLIP
+    participant M as Mission controller
+    participant D as Tello drone
+    W-->>O: Boxes with IDs on screen
+    O->>W: Click person ID 12
+    W->>R: Collect 8 crops of ID 12
+    R-->>M: Fingerprint ready
+    M->>D: takeoff, climb, search (same as Auto)
+    R-->>M: Drone person ID 4 matches
+    loop Follow at 20 Hz
+        M->>D: rc left_right, forward_back
+    end
+    O->>M: Presses any move button
+    M->>M: Mission → Manual control
+    O->>D: Operator flies and lands

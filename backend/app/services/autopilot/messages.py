@@ -1,0 +1,15 @@
+"""Operator-facing Auto mode messages (plain words; no protocol names)."""
+
+NO_FINGERPRINT = "Could not get a clear view of the person. Waiting for the next one."
+TAKEOFF_REFUSED = "Take-off refused: {}"
+BATTERY_LOW = "Battery low. Landing."
+CAMERA_LOST = "Drone camera stopped. Landing."
+NOT_FOUND = "Person not found. Landing."
+LOST = "Lost the person. Landing."
+LANDED = "The drone landed."
+HANDOVER = ("The drone is hovering. Open Drone control and select Connect to fly it; "
+            "it lands by itself if no one connects.")
+NOT_OWNER = "Auto mode is not controlling the drone."
+EMERGENCY = "Emergency motor stop sent. Check the drone before flying again."
+STOPPED = "Auto mode stopped: {}"
+STATE_UNKNOWN = "the drone state is unknown"

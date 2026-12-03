@@ -1,0 +1,13 @@
+flowchart TD
+    S((" ")) --> A["Aerial track has 8 crops"]
+    A --> B["X-TFCLIP → 2048-number vector"]
+    B --> C["Cosine similarity with wall-camera fingerprint"]
+    C --> D{"Score ≥ FOLLOW_MIN_SIMILARITY?"}
+    D -- "No" --> N["Not the person → keep searching"]
+    D -- "Yes" --> E{"Best − second best ≥ FOLLOW_MIN_MARGIN?"}
+    E -- "No" --> N
+    E -- "Yes" --> F{"Same track won 2 of last 3 checks?"}
+    F -- "No" --> W["Wait for next check"] --> A
+    F -- "Yes" --> L["LOCK → start following"]
+    N --> End((("●")))
+    L --> End

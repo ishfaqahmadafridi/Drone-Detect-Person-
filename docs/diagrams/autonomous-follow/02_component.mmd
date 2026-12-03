@@ -1,0 +1,34 @@
+flowchart TB
+    CAM["«device»<br/>Wall camera (USB webcam)"]
+    TELLO["«device»<br/>Tello drone"]
+    subgraph LAPTOP["«device» Laptop — Python FastAPI backend"]
+        direction TB
+        subgraph VISION["Vision"]
+            direction LR
+            DET1["«component»<br/>Ground detector<br/>YOLO26n + ByteTrack"]
+            DET2["«component»<br/>Aerial detector<br/>YOLO11n + BoT-SORT"]
+        end
+        REID["«component»<br/>ReID service<br/>X-TFCLIP"]
+        subgraph MISSION["Mission — NEW"]
+            direction LR
+            MIS["«component»<br/>Mission controller"]
+            FOL["«component»<br/>Follow controller"]
+            SAF["«component»<br/>Safety monitor"]
+        end
+        DRV["«component»<br/>Drone control<br/>Tello SDK rc @ 20 Hz"]
+    end
+    subgraph BROWSER["«device» Browser (Next.js)"]
+        UI["Live views · Auto chase switch · Stop"]
+    end
+    CAM -- "frames" --> DET1
+    TELLO -- "video UDP 11111" --> DET2
+    DET1 -- "target crops" --> REID
+    DET2 -- "candidate crops" --> REID
+    REID -- "match scores" --> MIS
+    DET2 -- "locked box" --> FOL
+    MIS --> FOL
+    SAF --> MIS
+    FOL -- "rc values" --> DRV
+    DRV -- "commands UDP 8889" --> TELLO
+    TELLO -. "state UDP 8890" .-> SAF
+    MIS <-- "REST + WebSocket" --> UI
