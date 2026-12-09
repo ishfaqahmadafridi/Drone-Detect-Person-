@@ -60,15 +60,17 @@ Run from `frontend`: `node node_modules/typescript/bin/tsc --noEmit`.
 
 Uploaded previews follow the source video clock. By default, capture and MJPEG delivery run independently of detection, targeting `STREAM_PREVIEW_FPS=25`. Detection processes the newest available frame and replaces pending frames rather than building a backlog. Preview frames are therefore not all inferred. Large preview frames preserve aspect ratio and are capped by `PREVIEW_MAX_EDGE`.
 
-Uploaded clips hold at their last frame (`VIDEO_END_BEHAVIOR=hold`) so CPU ReID
-can finish after a short recording ends. The panel shows **Video ended**. No new
-detections or crops are collected from the held image. Existing references and
-tracklets remain subject to their normal expiry. Choose **Replay video** to
-start the file again; replay clears that channel's tracker/session state, so
-select a fresh ground reference after ground replay. The replay endpoint is
-`POST /api/stream/replay?channel=ground|aerial`; non-file sources return HTTP 409.
-`VIDEO_END_BEHAVIOR=loop` restores automatic looping and identity resets.
-Camera feeds continue streaming normally.
+Uploaded test clips replay automatically and continuously (`VIDEO_END_BEHAVIOR=loop`).
+At the end, playback restarts from the beginning without another upload or a
+Replay click. Each loop resets that channel's tracking/session state, including
+suspect selection, so select a fresh ground reference after ground replay.
+Choose **Replay** to restart immediately, or leave video testing to stop playback.
+The replay endpoint is `POST /api/stream/replay?channel=ground|aerial`; non-file
+sources return HTTP 409. Camera feeds continue streaming normally.
+
+For short clips that need extra time for CPU ReID, optionally set
+`VIDEO_END_BEHAVIOR=hold` and restart the backend. That mode holds the final frame
+without collecting repeated detections/crops; use **Replay** to start again.
 
 Live boxes describe sampled detections and display their age. They expire after `STREAM_BOX_MAX_AGE_SECONDS=1.0`, so movement between detection updates can cause temporary box misalignment. Freeze/select uses the exact annotated detection frame and its matching IDs, rather than the newer live preview. A source replacement or video loop requires a fresh detection before selection is available.
 

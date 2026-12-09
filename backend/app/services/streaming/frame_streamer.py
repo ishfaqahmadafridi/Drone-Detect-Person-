@@ -28,7 +28,12 @@ class FrameStreamer:
         self._sequence = 0
         self._subscribers = 0
         self.on_invalidate = None
+        self.on_tracking_frame = None
         self._source_identity = None
+
+    def _captured_at(self):
+        captured = getattr(self.source_provider, "frame_captured_at", None)
+        return captured if isinstance(captured, (int, float)) else time.monotonic()
 
     def _produce(self):
         frame_idx = 0
@@ -57,6 +62,7 @@ class FrameStreamer:
                             self.pipeline_processor.config.tracking_mode = "auto"
                         self._source_identity = identity
                     if ret and frame is not None:
+                        captured = self._captured_at()
                         processed = True
                         frame_idx += 1
                         source_type = getattr(self.source_provider, "frame_source_type", self.source_provider.source_type)
@@ -65,6 +71,8 @@ class FrameStreamer:
                             frame=frame, frame_idx=frame_idx, source_type=source_type, sim_targets=targets
                         )
                         self.telemetry_store.update(**result.telemetry_payload)
+                        if self.on_tracking_frame is not None:
+                            self.on_tracking_frame(result.telemetry_payload, captured, identity)
                         self.telemetry_store.update(video_finished=getattr(self.source_provider, "video_finished", False) is True)
                         if self.record_frames:
                             video_recorder.push_frame(result.annotated_frame, result.telemetry_payload.get("view_mode", "aerial"))

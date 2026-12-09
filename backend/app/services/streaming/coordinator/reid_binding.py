@@ -2,10 +2,13 @@
 
 
 from pathlib import Path
+from uuid import uuid4
 
 
 def bind_reid(session, is_active=None):
     from app.services.reid.service import reid_service
+    from app.services.drone_control.follow import follow_target_store
+    session_key = uuid4().hex
 
     def active():
         return is_active is None or is_active()
@@ -22,6 +25,12 @@ def bind_reid(session, is_active=None):
     def invalidate():
         if active():
             reid_service.reset_channel(view())
+            if view() == "aerial":
+                follow_target_store.reset()
+
+    def tracking_frame(payload, captured_at, identity):
+        if active() and view() == "aerial":
+            follow_target_store.publish(payload, captured_at, (session_key, identity))
 
     def commit(ids):
         if active() and view() == "ground":
@@ -37,6 +46,7 @@ def bind_reid(session, is_active=None):
 
     session.pipeline_processor.set_frame_observer(observe)
     session.frame_streamer.on_invalidate = invalidate
+    session.frame_streamer.on_tracking_frame = tracking_frame
     selection = session.frame_streamer.selection
     selection.on_commit = commit
     selection.on_freeze = freeze

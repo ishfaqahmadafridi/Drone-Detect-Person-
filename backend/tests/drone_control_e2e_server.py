@@ -1,5 +1,7 @@
 """Dedicated browser-test API; never imports main or contacts a real Tello."""
 import socket
+import asyncio
+import time
 import sys
 from types import SimpleNamespace
 from pathlib import Path
@@ -32,12 +34,22 @@ class TestAerialStream:
 
 camera_stream = TestAerialStream()
 drone_control._aerial_stream = lambda: camera_stream
+follow_scene = None
+
+
+async def publish_follow_scene():
+    while True:
+        if follow_scene is not None:
+            controller.follow_store.publish(follow_scene, time.monotonic(), "emulated-drone-camera")
+        await asyncio.sleep(.02)
 
 
 
 @asynccontextmanager
 async def lifespan(app):
+    publisher = asyncio.create_task(publish_follow_scene())
     yield
+    publisher.cancel()
     controller.close()
     emulator.close()
 
@@ -53,6 +65,9 @@ def packets():
 
 @app.post("/__test__/reset")
 def reset():
+    global follow_scene
+    follow_scene = None
+    controller.follow_store.reset()
     camera_stream.source_type = "synthetic"
     camera_stream.source_provider.last_frame_at = None
     # Only present in this isolated test server.
@@ -66,6 +81,15 @@ def reset():
         emulator.packets.clear()
         emulator.reject = emulator.drop = None
         emulator.delays.clear()
+    return {"ok": True}
+
+
+@app.post("/__test__/follow-scene")
+def scene(payload: dict):
+    global follow_scene
+    follow_scene = {"source_type": "tello", "frame_width": 1000, "frame_height": 1000,
+                    "detections": payload["detections"]}
+    controller.follow_store.publish(follow_scene, time.monotonic(), "emulated-drone-camera")
     return {"ok": True}
 
 

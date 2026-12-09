@@ -73,7 +73,7 @@ class PreviewStreamer(FrameStreamer):
                                     targets = self.source_provider.get_simulated_targets() if source_type == "synthetic" else []
                                     self._capture_index += 1
                                     self.telemetry_store.update(video_finished=False)
-                                    captured = time.monotonic()
+                                    captured = self._captured_at()
                                     self._pending = (self._generation, identity, self._capture_index,
                                                      frame.copy(), source_type, targets, captured)
                                     self._work.set()
@@ -126,6 +126,8 @@ class PreviewStreamer(FrameStreamer):
                         if generation != self._generation or current_identity != identity:
                             self.selection.latest = None
                             continue
+                        if self.on_tracking_frame is not None:
+                            self.on_tracking_frame(result.telemetry_payload, captured, identity)
                         self.telemetry_store.update(**result.telemetry_payload)
                         self.telemetry_store.update(video_finished=getattr(self.source_provider, "video_finished", False) is True)
                         if self.record_frames:

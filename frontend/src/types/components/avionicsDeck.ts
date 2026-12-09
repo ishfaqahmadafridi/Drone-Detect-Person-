@@ -1,4 +1,11 @@
-import type { DroneControlStatus, DroneDirection, DroneDirectionOption, DroneManualAction, DronePadLayout, DroneTelemetryTile, DroneVideoStatus } from "../droneControl";
+import type { DroneControlStatus, DroneDirection, DroneDirectionOption, DroneFollowTarget, DroneManualAction, DronePadLayout, DroneTelemetryTile, DroneVideoStatus } from "../droneControl";
+
+export interface DroneFollowPanelProps {
+  status: DroneControlStatus | null;
+  pending: boolean;
+  ownsControl: boolean;
+  onFollow: (target: DroneFollowTarget | null) => void;
+}
 
 export interface DronePadProps {
   pad: DronePadLayout;

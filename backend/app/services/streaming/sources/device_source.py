@@ -38,6 +38,10 @@ class DeviceFrameSource(BaseFrameSource):
             self._live_capture = LatestLiveCapture(self._cap)
 
     @property
+    def frame_captured_at(self):
+        return self._live_capture.last_consumed_at if self._live_capture is not None else self._last_frame_at
+
+    @property
     def last_frame_at(self):
         if self._live_capture is not None:
             return self._live_capture.last_frame_at

@@ -27,6 +27,24 @@ export interface DroneControlStatus {
   input_expired: boolean;
   error: string;
   telemetry?: DroneTelemetry | null;
+  control_mode?: "manual" | "autonomous";
+  follow?: DroneFollowStatus;
+}
+
+export interface DroneFollowStatus {
+  state: "off" | "following" | "stopped";
+  target_id: number | null;
+  reason: string;
+}
+
+export interface DroneFollowTarget {
+  target_key: string;
+  track_id: number;
+  confidence: number;
+  reid_target_key?: string | null;
+  reid_track_key?: string | null;
+  ground_track_id?: number | null;
+  similarity?: number | null;
 }
 
 export interface DroneDirectionOption {

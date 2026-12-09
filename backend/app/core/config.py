@@ -6,6 +6,7 @@ ReID parameters, and detection dataclass settings.
 
 import os
 import json
+import math
 from app.core.env import load_environment
 from dataclasses import dataclass, field
 from typing import List, Tuple, Optional
@@ -58,6 +59,42 @@ TELLO_VIDEO_PORT = int(os.getenv("TELLO_VIDEO_PORT", "11111"))
 TELLO_VIDEO_TIMEOUT_MS = int(os.getenv("TELLO_VIDEO_TIMEOUT_MS", "4000"))
 TELLO_VIDEO_STALE_SECONDS = float(os.getenv("TELLO_VIDEO_STALE_SECONDS", "3"))
 TELLO_VIDEO_URL = f"udp://{TELLO_VIDEO_HOST}:{TELLO_VIDEO_PORT}?overrun_nonfatal=1&timeout={TELLO_VIDEO_TIMEOUT_MS * 1000}"
+
+
+@dataclass(frozen=True)
+class FollowControlConfig:
+    max_speed: int = int(os.getenv("FOLLOW_MAX_SPEED", "30"))
+    target_timeout: float = float(os.getenv("FOLLOW_TARGET_TIMEOUT_SECONDS", "0.75"))
+    min_confidence: float = float(os.getenv("FOLLOW_MIN_CONFIDENCE", "0.5"))
+    horizontal_deadband: float = float(os.getenv("FOLLOW_HORIZONTAL_DEADBAND", "0.12"))
+    height_deadband: float = float(os.getenv("FOLLOW_HEIGHT_DEADBAND", "0.05"))
+    desired_height: float = float(os.getenv("FOLLOW_DESIRED_HEIGHT", "0.45"))
+    yaw_gain: float = float(os.getenv("FOLLOW_YAW_GAIN", "60"))
+    distance_gain: float = float(os.getenv("FOLLOW_DISTANCE_GAIN", "90"))
+    prediction_seconds: float = float(os.getenv("FOLLOW_PREDICTION_SECONDS", "0.15"))
+    max_prediction_seconds: float = float(os.getenv("FOLLOW_MAX_PREDICTION_SECONDS", "0.3"))
+    velocity_smoothing_seconds: float = float(os.getenv("FOLLOW_VELOCITY_SMOOTHING_SECONDS", "0.12"))
+    max_image_velocity: float = float(os.getenv("FOLLOW_MAX_IMAGE_VELOCITY", "3"))
+    acceleration: float = float(os.getenv("FOLLOW_ACCELERATION", "80"))
+    forward_alignment_limit: float = float(os.getenv("FOLLOW_FORWARD_ALIGNMENT_LIMIT", "0.8"))
+
+    def __post_init__(self):
+        if not all(math.isfinite(value) for value in vars(self).values()):
+            raise ValueError("Follow settings must be finite")
+        if not 1 <= self.max_speed <= 100 or self.target_timeout <= 0:
+            raise ValueError("Follow speed must be 1-100 and target timeout must be positive")
+        if not 0 < self.min_confidence <= 1 or not 0 < self.desired_height < 1:
+            raise ValueError("Invalid follow confidence or target height")
+        if not 0 < self.horizontal_deadband < 1 or not 0 < self.height_deadband < 1:
+            raise ValueError("Follow deadbands must be between zero and one")
+        if min(self.yaw_gain, self.distance_gain) <= 0:
+            raise ValueError("Follow gains must be positive")
+        if not 0 <= self.prediction_seconds <= self.max_prediction_seconds <= self.target_timeout:
+            raise ValueError("Follow prediction must fit inside the target freshness window")
+        if min(self.velocity_smoothing_seconds, self.max_image_velocity, self.acceleration) <= 0:
+            raise ValueError("Follow motion smoothing, velocity bound and acceleration must be positive")
+        if not self.horizontal_deadband < self.forward_alignment_limit <= 1:
+            raise ValueError("Follow forward alignment limit must exceed the horizontal deadband")
 
 TARGET_CLICK_MARGIN_PX = float(os.getenv("TARGET_CLICK_MARGIN_PX", "35"))
 TARGET_CLICK_RADIUS_PX = float(os.getenv("TARGET_CLICK_RADIUS_PX", "80"))

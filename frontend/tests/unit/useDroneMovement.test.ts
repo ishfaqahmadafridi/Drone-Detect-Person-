@@ -9,7 +9,7 @@ import type { DroneMovementSocket } from "@/services/api/droneMovementSocket";
 const fastInput = vi.hoisted(() => vi.fn<DroneMovementSocket["send"]>(() => false));
 
 vi.mock("@/services/api/droneControlApi", () => ({
-  droneControlApi: { startVideo: vi.fn(), videoStatus: vi.fn(), status: vi.fn(), connect: vi.fn(), input: vi.fn(), action: vi.fn(), disconnect: vi.fn(), emergency: vi.fn() },
+  droneControlApi: { follow: vi.fn(), startVideo: vi.fn(), videoStatus: vi.fn(), status: vi.fn(), connect: vi.fn(), input: vi.fn(), action: vi.fn(), disconnect: vi.fn(), emergency: vi.fn() },
 }));
 
 vi.mock("@/services/api/droneMovementSocket", () => ({
@@ -43,6 +43,53 @@ beforeEach(() => {
 });
 
 afterEach(() => { cleanup(); vi.useRealTimers(); });
+
+describe("autonomous mode arbitration", () => {
+  const target = { target_key: "person-key", track_id: 7, confidence: .9 };
+  const autonomous: DroneControlStatus = { ...base, connected: true, flight_state: "airborne", control_mode: "autonomous",
+    follow: { state: "following", target_id: 7, reason: "Following" } };
+
+  it("sends marked heartbeats while following and unmarked movement for immediate manual takeover", async () => {
+    const { result } = renderHook(() => useDroneMovement());
+    await act(async () => { await result.current.connect(); await result.current.action("takeoff"); });
+    vi.mocked(droneControlApi.follow).mockResolvedValue(autonomous);
+    vi.mocked(droneControlApi.input).mockImplementation(async (_session, _sequence, axes, keepFollow) =>
+      ({ ...autonomous, axes, control_mode: keepFollow ? "autonomous" : "manual" }));
+    await act(async () => { await result.current.setFollow(target); });
+    expect(droneControlApi.follow).toHaveBeenCalledWith(expect.any(String), expect.any(Number), target);
+    expect(vi.mocked(droneControlApi.input).mock.lastCall?.[3]).toBe(true);
+    await act(async () => { result.current.press("right"); });
+    expect(vi.mocked(droneControlApi.input).mock.lastCall?.[3]).toBe(false);
+    expect(vi.mocked(droneControlApi.input).mock.lastCall?.[2].left_right).toBe(100);
+  });
+
+  it("cancels autonomous mode on blur instead of keeping the follow lease alive", async () => {
+    const { result } = renderHook(() => useDroneMovement());
+    await act(async () => { await result.current.connect(); await result.current.action("takeoff"); });
+    vi.mocked(droneControlApi.follow).mockResolvedValue(autonomous);
+    vi.mocked(droneControlApi.input).mockResolvedValue(autonomous);
+    await act(async () => { await result.current.setFollow(target); });
+    await act(async () => { window.dispatchEvent(new Event("blur")); });
+    expect(vi.mocked(droneControlApi.input).mock.lastCall?.[3]).toBe(false);
+    const count = vi.mocked(droneControlApi.input).mock.calls.length;
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    expect(droneControlApi.input).toHaveBeenCalledTimes(count);
+  });
+
+  it("neutralizes a delayed start response after the operator leaves the window", async () => {
+    const { result } = renderHook(() => useDroneMovement());
+    await act(async () => { await result.current.connect(); await result.current.action("takeoff"); });
+    let finish!: (value: DroneControlStatus) => void;
+    vi.mocked(droneControlApi.follow).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    let starting!: Promise<void>;
+    await act(async () => { starting = result.current.setFollow(target); });
+    await act(async () => { window.dispatchEvent(new Event("blur")); });
+    await act(async () => { finish(autonomous); await starting; });
+    expect(vi.mocked(droneControlApi.input).mock.lastCall?.[3]).not.toBe(true);
+    expect(Object.values(vi.mocked(droneControlApi.input).mock.lastCall![2]).every(value => value === 0)).toBe(true);
+    expect(result.current.pending).toBe(false);
+  });
+});
 
 describe("manual control input lifecycle", () => {
   it("sends press and release immediately over the socket without awaiting a reply", async () => {

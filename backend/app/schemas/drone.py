@@ -19,6 +19,7 @@ class DroneControlInput(BaseModel):
     session_id: UUID
     sequence: int = Field(..., ge=0, strict=True)
     axes: DroneControlAxes = Field(default_factory=DroneControlAxes)
+    follow_heartbeat: bool = Field(False, strict=True)
 
 
 class DroneControlSession(BaseModel):
@@ -27,6 +28,29 @@ class DroneControlSession(BaseModel):
 
 class DroneControlConnect(DroneControlSession):
     confirmed_landed: bool = Field(False, strict=True)
+
+
+class DroneFollowRequest(DroneControlSession):
+    sequence: int = Field(..., ge=0, strict=True)
+    target_key: Optional[str] = Field(None, min_length=1, max_length=100)
+    reid_target_key: Optional[str] = Field(None, min_length=1, max_length=100)
+    reid_track_key: Optional[str] = Field(None, min_length=1, max_length=100)
+
+
+class DroneFollowTarget(BaseModel):
+    target_key: str
+    track_id: int
+    confidence: float
+    reid_target_key: Optional[str] = None
+    reid_track_key: Optional[str] = None
+    ground_track_id: Optional[int] = None
+    similarity: Optional[float] = None
+
+
+class DroneFollowStatus(BaseModel):
+    state: Literal["off", "following", "stopped"] = "off"
+    target_id: Optional[int] = None
+    reason: str = "Manual control selected."
 
 
 class DroneControlAction(DroneControlSession):
@@ -50,6 +74,8 @@ class DroneControlStatus(BaseModel):
     input_expired: bool
     error: str
     telemetry: Optional[DroneTelemetry] = None
+    control_mode: Literal["manual", "autonomous"] = "manual"
+    follow: DroneFollowStatus = Field(default_factory=DroneFollowStatus)
 
 class DroneVideoStatus(BaseModel):
     requested: bool

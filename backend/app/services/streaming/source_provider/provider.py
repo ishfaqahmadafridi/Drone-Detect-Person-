@@ -72,6 +72,12 @@ class StreamSourceProvider:
     # ------------------------------------------------------------------
 
     @property
+    def frame_captured_at(self):
+        if self._fallback_handler.using_fallback:
+            return None
+        return getattr(self._state.active_source, "frame_captured_at", None)
+
+    @property
     def last_frame_at(self):
         return getattr(self._state.active_source, "last_frame_at", None)
 

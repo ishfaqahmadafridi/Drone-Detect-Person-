@@ -28,6 +28,7 @@ def test_slow_consumer_gets_newest_frame_and_capture_is_released_once():
         ok, frame = live.read_frame()
         assert ok and frame is newest
         assert live.last_frame_at is not None
+        assert live.last_consumed_at == live.last_frame_at
         assert live.read_frame() == (False, None)
     finally:
         finish.set()

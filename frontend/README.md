@@ -1,4 +1,8 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+This is the AERO-GUARD Next.js dashboard. See the [project setup](../README.md) for backend and frontend installation.
+
+The aerial flight panel has separate **Manual control** and **Start autonomous follow** options. Connect controls, take off manually, choose a visible aerial person or reviewed ReID candidate, and explicitly start follow. Manual pads, hover, and landing cancel following. Target loss or stale video stops it until an operator selects again.
+
+Keep the aerial feed open. Real flight requires the live Tello camera; uploaded footage and synthetic targets are for simulated control only. Follow assumes a forward-facing camera and uses limited yaw and forward/back commands. It has no obstacle avoidance or measured distance control, and real flight remains unverified. See the [control guide](../docs/tello-manual-control.md).
 
 ## Getting Started
 

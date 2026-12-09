@@ -5,7 +5,7 @@ import { DRONE_MOVEMENT } from "@/constants/tactical";
 import { createDroneControlSessionId, droneMovementAxes } from "@/utils/droneMovement";
 import { apiErrorMessage } from "@/utils/apiError";
 import { useDroneKeyboard } from "./useDroneKeyboard";
-import type { DroneControlStatus, DroneDirection, DroneManualAction, DroneVideoStatus } from "@/types";
+import type { DroneControlStatus, DroneDirection, DroneFollowTarget, DroneManualAction, DroneVideoStatus } from "@/types";
 
 export function useDroneMovement() {
   const [status, setStatus] = useState<DroneControlStatus | null>(null);
@@ -31,6 +31,7 @@ export function useDroneMovement() {
   const emergencyBusy = useRef(false);
   const [emergencyPending, setEmergencyPending] = useState(false);
   const movementSocket = useRef<DroneMovementSocket | null>(null);
+  const followHeartbeat = useRef(false);
 
   const updateOwnership = useCallback((value: boolean) => {
     owns.current = value;
@@ -44,7 +45,10 @@ export function useDroneMovement() {
     // A reply that started before an emergency/connect/action describes stale state; drop it.
     const requestRevision = revision.current;
     const acceptStatus = (result: DroneControlStatus) => {
-      if (mounted.current && requestRevision === revision.current) setStatus(result);
+      if (mounted.current && requestRevision === revision.current) {
+        followHeartbeat.current = result.control_mode === "autonomous";
+        setStatus(result);
+      }
     };
     const rejectInput = (err: unknown) => {
       if (requestRevision !== revision.current) return;
@@ -59,8 +63,8 @@ export function useDroneMovement() {
     try {
       const axes = droneMovementAxes(directions.current, DRONE_MOVEMENT.defaultPower);
       const nextSequence = ++sequence.current;
-      if (movementSocket.current?.send(session.current, nextSequence, axes, acceptStatus, rejectInput)) return;
-      inFlight.current = droneControlApi.input(session.current, nextSequence, axes)
+      if (movementSocket.current?.send(session.current, nextSequence, axes, acceptStatus, rejectInput, followHeartbeat.current)) return;
+      inFlight.current = droneControlApi.input(session.current, nextSequence, axes, followHeartbeat.current)
         .then(acceptStatus).catch(rejectInput).finally(() => {
           inFlight.current = null;
           if (dirty.current && enabled.current) publishInput();
@@ -85,7 +89,13 @@ export function useDroneMovement() {
     }).catch(err => {
       if (!disposed && requestRevision === revision.current) setError(apiErrorMessage(err));
     });
-    const blur = () => { focused.current = false; releaseAll(); enabled.current = false; };
+    const blur = () => {
+      focused.current = false;
+      revision.current += 1; // Replies to pre-blur follow heartbeats must not restore autonomous mode.
+      followHeartbeat.current = false;
+      releaseAll();
+      enabled.current = false;
+    };
     // Resume the neutral heartbeat so a hovering drone is not auto-landed by Tello's 15 s no-command timeout.
     const focus = () => { focused.current = true; if (owns.current && !document.hidden && !busy.current && !cameraBusy.current && !emergencyBusy.current) { enabled.current = true; publish(); } };
     const visibility = () => { if (document.hidden) blur(); };
@@ -95,6 +105,8 @@ export function useDroneMovement() {
     const timer = setInterval(() => publish(), DRONE_MOVEMENT.heartbeatMs);
     return () => {
       disposed = true;
+      revision.current += 1;
+      followHeartbeat.current = false;
       releaseAll();
       movementSocket.current?.close();
       enabled.current = false;
@@ -178,6 +190,7 @@ export function useDroneMovement() {
     busy.current = true;
     setPending(true);
     setError("");
+    followHeartbeat.current = false;
     releaseAll();
     // Socket replies to the pre-action neutral packet must not overwrite the action result.
     const requestRevision = ++revision.current;
@@ -222,6 +235,7 @@ export function useDroneMovement() {
     if (!session.current || emergencyBusy.current) return;
     emergencyBusy.current = true;
     revision.current += 1;
+    followHeartbeat.current = false;
     setEmergencyPending(true);
     enabled.current = false; // Before releaseAll, so it cannot start a racing heartbeat.
     releaseAll();
@@ -246,6 +260,7 @@ export function useDroneMovement() {
   const press = (direction: DroneDirection) => {
     if (!ownsControl || status?.flight_state !== "airborne" || busy.current || cameraBusy.current || emergencyBusy.current) return;
     enabled.current = true;
+    followHeartbeat.current = false;
     directions.current.add(direction);
     setHeld([...directions.current]);
     publish();
@@ -257,8 +272,51 @@ export function useDroneMovement() {
   };
   useDroneKeyboard(ownsControl && status?.flight_state === "airborne", press, release);
 
+  const setFollow = async (target: DroneFollowTarget | null) => {
+    if (!owns.current || busy.current || cameraBusy.current || emergencyBusy.current) return;
+    busy.current = true;
+    setPending(true);
+    setError("");
+    enabled.current = false;
+    followHeartbeat.current = false;
+    directions.current.clear();
+    setHeld([]);
+    const requestRevision = ++revision.current;
+    movementSocket.current?.close(); // Discard pending replies from the previous control mode.
+    await inFlight.current;
+    try {
+      if (!mounted.current || requestRevision !== revision.current) return;
+      const result = await droneControlApi.follow(session.current, ++sequence.current, target);
+      if (!mounted.current || requestRevision !== revision.current || !focused.current || document.hidden) {
+        // A start response arriving after blur/unmount must never arm an unattended aircraft.
+        await droneControlApi.input(session.current, ++sequence.current,
+          droneMovementAxes(new Set<DroneDirection>(), DRONE_MOVEMENT.defaultPower));
+        return;
+      }
+      followHeartbeat.current = result.control_mode === "autonomous";
+      setStatus(result);
+    } catch (failure) {
+      if (mounted.current && requestRevision === revision.current) {
+        setError(apiErrorMessage(failure));
+        // Establish manual mode even if the follow reply was lost after the server accepted it.
+        try {
+          const latest = await droneControlApi.input(session.current, ++sequence.current,
+            droneMovementAxes(new Set<DroneDirection>(), DRONE_MOVEMENT.defaultPower));
+          if (mounted.current && requestRevision === revision.current) setStatus(latest);
+        } catch { updateOwnership(false); }
+      }
+    } finally {
+      busy.current = false;
+      if (mounted.current) setPending(false);
+      if (mounted.current && requestRevision === revision.current) {
+        enabled.current = owns.current && focused.current && !document.hidden && !emergencyBusy.current;
+        if (enabled.current) { movementSocket.current?.connect(); publish(); }
+      }
+    }
+  };
+
   return {
     video, videoError, videoPending, startCamera, status, pending, error, held, ownsControl,
-    connect, action, press, release, releaseAll, emergencyStop, emergencyPending, confirmEmergencyStop,
+    connect, action, press, release, releaseAll, emergencyStop, emergencyPending, confirmEmergencyStop, setFollow,
   };
 }

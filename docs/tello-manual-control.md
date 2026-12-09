@@ -1,4 +1,4 @@
-# Tello manual movement
+# Tello manual movement and autonomous person follow
 
 The aerial deck contains a single **Tello flight control** panel: mode and
 flight-state badges, live telemetry tiles (battery, height, temperature, link),
@@ -17,6 +17,83 @@ decks. Use this single panel for flight controls; telemetry tiles remain separat
 4. Select **Land**, then **Disconnect**.
 
 Simulation validates control state and command flow, not aircraft physics.
+
+## Autonomous person follow
+
+Manual flight remains the default. The separate **Control mode** section offers
+**Manual control** and **Start autonomous follow**. To use following:
+
+1. Keep the aerial video feed open. In simulation, choose Synthetic Drone or a
+   recorded aerial clip. Real aircraft control accepts only the live Tello camera;
+   CCTV, uploaded clips and synthetic fallback cannot steer a real drone.
+2. Connect controls and take off manually. Follow never takes off automatically.
+3. Under **Person to follow**, select a currently visible aerial person directly,
+   or review a ReID candidate labeled with its ground and aerial IDs. Selecting a
+   candidate does not start movement. ReID scores are not identity probabilities.
+4. Select **Start autonomous follow**. The controller estimates the person's
+   changing position and apparent size across captured frames, anticipates their
+   short-term motion, and turns while moving forward/back. Speed changes with
+   position/size error and motion, with a bounded acceleration ramp.
+5. Select **Manual control**, use any manual direction, **Stop / hover**, or
+   **Land** to cancel following immediately. Manual pads retain their existing
+   command magnitude; following uses a separate, bounded speed.
+
+This controller assumes a **forward-facing camera**, such as Tello's front
+camera. It is not an overhead-camera navigation controller. For close/elevated
+people, evaluate the existing `AERIAL_DETECTION_PROFILE=general` setting rather
+than the high-altitude VisDrone profile. Restart the backend after changing it.
+The channel remains Aerial Drone with an independent detector/tracker.
+
+Target disappearance, low detection confidence, camera/source changes, stale
+inference, operator lease expiry, and fresh low-battery telemetry stop following
+and request neutral RC. A lost target does not resume automatically, even if the
+same numeric ID reappears: review and select again. Focus loss/hidden tabs cancel
+follow; page closure is also covered by the backend input watchdog. Network loss
+can prevent delivery of neutral commands. No automatic search, pursuit after
+target loss, takeoff or landing is performed by follow mode.
+
+Defaults in `backend/.env.example`:
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `FOLLOW_MAX_SPEED` | `30` | Maximum RC magnitude, configurable from 1 to 100 |
+| `FOLLOW_TARGET_TIMEOUT_SECONDS` | `0.75` | Maximum age of an accepted captured frame |
+| `FOLLOW_MIN_CONFIDENCE` | `0.5` | Minimum target detection confidence |
+| `FOLLOW_HORIZONTAL_DEADBAND` | `0.12` | Horizontal centering tolerance, normalized to half-width |
+| `FOLLOW_DESIRED_HEIGHT` | `0.45` | Desired bounding-box height as a fraction of image height |
+| `FOLLOW_HEIGHT_DEADBAND` | `0.05` | Box-height tolerance as a fraction of image height |
+| `FOLLOW_YAW_GAIN` | `60` | Predicted horizontal error to yaw command |
+| `FOLLOW_DISTANCE_GAIN` | `90` | Predicted box-height error to forward/back command |
+| `FOLLOW_PREDICTION_SECONDS` | `0.15` | Short look-ahead based on relative image velocity |
+| `FOLLOW_MAX_PREDICTION_SECONDS` | `0.3` | Maximum look-ahead including capture/inference delay |
+| `FOLLOW_VELOCITY_SMOOTHING_SECONDS` | `0.12` | Time constant for filtering image motion |
+| `FOLLOW_MAX_IMAGE_VELOCITY` | `3` | Bound on normalized image velocity per second |
+| `FOLLOW_ACCELERATION` | `80` | Maximum RC command change per second |
+| `FOLLOW_FORWARD_ALIGNMENT_LIMIT` | `0.8` | Normalized horizontal offset beyond which advancing stops |
+
+The controller updates motion estimates only from new captured frames, not from
+repeated control heartbeats. It reduces advancing during sharp turns and allows
+retreat when the person is too close. Manual takeover, hover, emergency stop and
+target loss bypass the acceleration ramp. A lost track always clears prediction
+history. The default maximum is 30; an existing `.env` override remains in effect.
+RC magnitude is not a speed in metres/second. Image motion includes camera motion,
+so exact matching of a person's ground speed requires calibrated distance and
+aircraft velocity measurements plus real flight tuning. Raising the speed cap
+does not establish the ability to track a running person.
+
+Box height is an image-size proxy, **not measured distance**. This feature has no
+obstacle avoidance, geofencing, or autonomous altitude control. Real flight and
+appropriate gains must be validated in a controlled clear area with manual
+override available. Automated tests exercise the controller and a local UDP
+emulator; they do not establish physical flight safety or tracking accuracy.
+
+The API uses the existing single-owner connection: `GET
+/api/drone/manual/follow/targets` returns fresh direct/ReID choices; `POST
+/api/drone/manual/follow` takes the owner session, shared monotonic sequence, and
+selected target key (plus ReID keys when applicable). A null target key selects
+manual mode. Marked zero-axis `follow_heartbeat` inputs renew following; ordinary
+manual input cancels it. Follow uses accepted results from the existing video
+pipeline and the existing RC sender, with no second detection loop.
 
 ## Connect a Ryze Tello
 
@@ -135,7 +212,7 @@ until the operator confirms the aircraft is on the ground.
   returns a conflict until a current frame exists, without advancing the camera
   or running a second inference pass.
 - Camera streaming uses a separate SDK request and the existing aerial pipeline.
-  No automatic person-following commands are introduced.
+  Autonomous follow starts only after explicit target confirmation and arming.
 
 ## Evidence and verification
 

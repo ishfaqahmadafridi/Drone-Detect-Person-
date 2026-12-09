@@ -13,6 +13,8 @@ export const NETWORK_CONFIG = {
 } as const;
 
 export const DRONE_CONTROL_PATHS = {
+  follow: "/drone/manual/follow",
+  followTargets: "/drone/manual/follow/targets",
   video: "/drone/manual/video",
   status: "/drone/manual/status",
   connect: "/drone/manual/connect",

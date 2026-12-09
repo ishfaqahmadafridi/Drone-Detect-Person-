@@ -74,6 +74,8 @@ class PreviewTests(unittest.TestCase):
         self.streamer.selection.cancel(snapshot["token"])
 
     def test_loop_during_detection_discards_old_snapshot(self):
+        observer = Mock()
+        self.streamer.on_tracking_frame = observer
         next(self.stream)
         self.assertTrue(self.entered.wait(timeout=2))
         self.source.source_identity = "second"
@@ -84,7 +86,19 @@ class PreviewTests(unittest.TestCase):
         self.wait_for(lambda: self.pipeline.process_frame.call_count >= 1)
         with self.streamer.selection.lock:
             self.assertIsNone(self.streamer.selection.latest)
+            observer.assert_not_called()
         self.streamer._subscribers = 1
+
+    def test_accepted_tracking_result_keeps_original_capture_time(self):
+        self.source.frame_captured_at = time.monotonic() - 2
+        observer = Mock()
+        self.streamer.on_tracking_frame = observer
+        self.release.set()
+        next(self.stream)
+        self.wait_for(lambda: observer.called)
+        _, captured, identity = observer.call_args.args
+        self.assertEqual(captured, self.source.frame_captured_at)
+        self.assertEqual(identity, "first")
 
     def test_source_change_rejects_selection_until_a_new_detection_is_available(self):
         self.release.set()

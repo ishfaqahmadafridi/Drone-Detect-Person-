@@ -67,6 +67,9 @@ def select_camera_session(camera_id):
                 previous.frame_streamer.selection.invalidate()
             with session.frame_streamer.selection.lock:
                 _channels[camera.view_mode] = session
+                if camera.view_mode == "aerial":
+                    from app.services.drone_control.follow import follow_target_store
+                    follow_target_store.reset()
                 session.tracking_manager.set_tracking_mode("auto")
                 reid_service.reset_channel(camera.view_mode)
         return session

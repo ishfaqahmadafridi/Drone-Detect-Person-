@@ -10,6 +10,7 @@ class LatestLiveCapture:
     def __init__(self, capture):
         self.capture = capture
         self.last_frame_at = None
+        self.last_consumed_at = None
         self._frame = None
         self._condition = threading.Condition()
         self._stop = threading.Event()
@@ -47,6 +48,7 @@ class LatestLiveCapture:
                 timeout=DEVICE_READ_RETRY_SECONDS,
             )
             frame, self._frame = self._frame, None
+            self.last_consumed_at = self.last_frame_at if frame is not None else None
             return frame is not None, frame
 
     def release(self):

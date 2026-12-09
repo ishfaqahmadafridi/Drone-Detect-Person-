@@ -9,6 +9,7 @@ import { DroneEmergencyButton } from "./DroneEmergencyButton";
 import { DroneFlightActions } from "./DroneFlightActions";
 import { DroneCameraControl } from "./DroneCameraControl";
 import { DronePad } from "./DronePad";
+import { DroneFollowPanel } from "./DroneFollowPanel";
 
 export function DroneMovementPanel() {
   const control = useDroneMovement();
@@ -24,6 +25,9 @@ export function DroneMovementPanel() {
       {connected && <DroneEmergencyButton pending={control.emergencyPending} onConfirm={control.confirmEmergencyStop} />}
       <DroneFlightActions status={status} pending={pending || control.videoPending} ownsControl={ownsControl}
         onConnect={confirmed => void control.connect(confirmed)} onAction={action => void control.action(action)} />
+      <DroneFollowPanel status={status} pending={pending || control.videoPending || control.emergencyPending}
+        ownsControl={ownsControl} onFollow={target => void control.setFollow(target)} />
+      <h3 className={DRONE_MOVEMENT.sectionLabelClass}>Manual movement · immediate takeover</h3>
       <div className={DRONE_MOVEMENT.padsClass}>
         {DRONE_PADS.map(pad => (
           <DronePad key={pad.label} pad={pad} disabled={movementDisabled} held={control.held}

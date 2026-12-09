@@ -133,6 +133,61 @@ test("SDK connect requests the camera and shows waiting until frames arrive", as
 
 const packetsOf = async (request: import("@playwright/test").APIRequestContext): Promise<string[]> =>
   (await request.get(`${backend}/__test__/packets`)).json();
+
+test("autonomous follow commands the emulator, stops on loss, and preserves separate manual control", async ({ page, request }) => {
+  const panel = page.getByRole("region", { name: "Tello movement controls" });
+  const follow = panel.getByRole("region", { name: "Autonomous person follow" });
+  await panel.getByRole("button", { name: "Connect controls", exact: true }).click();
+  await panel.getByRole("button", { name: "Take off", exact: true }).click();
+  const detections = [{ id: 7, bbox: [750, 300, 950, 500], conf: .95 }];
+  await request.post(`${backend}/__test__/follow-scene`, { data: { detections } });
+  const select = follow.getByRole("combobox");
+  await expect(select.getByRole("option", { name: "Select directly: aerial person 7" })).toHaveCount(1);
+  await select.selectOption({ label: "Select directly: aerial person 7" });
+  await follow.getByRole("button", { name: "Start autonomous follow" }).click();
+  await expect.poll(async () => (await request.get(`${backend}/api/drone/manual/status`)).json())
+    .toMatchObject({ control_mode: "autonomous", follow: { state: "following", target_id: 7 } });
+  await expect.poll(async () => (await (await request.get(`${backend}/api/drone/manual/status`)).json()).axes.yaw).toBeGreaterThan(0);
+  await expect.poll(async () => (await (await request.get(`${backend}/api/drone/manual/status`)).json()).axes.forward_back).toBeGreaterThan(0);
+  // Follow a direction reversal, then back away from an approaching person without re-arming.
+  await request.post(`${backend}/__test__/follow-scene`, { data: { detections: [{ id: 7, bbox: [50, 300, 250, 500], conf: .95 }] } });
+  await expect.poll(async () => (await (await request.get(`${backend}/api/drone/manual/status`)).json()).axes.yaw).toBeLessThan(0);
+  await request.post(`${backend}/__test__/follow-scene`, { data: { detections: [{ id: 7, bbox: [400, 100, 600, 800], conf: .95 }] } });
+  await expect.poll(async () => (await (await request.get(`${backend}/api/drone/manual/status`)).json()).axes.forward_back).toBeLessThan(0);
+  await follow.getByRole("button", { name: "Manual control", exact: true }).click();
+  await expect.poll(async () => (await request.get(`${backend}/api/drone/manual/status`)).json())
+    .toMatchObject({ control_mode: "manual", axes: { yaw: 0, forward_back: 0 } });
+  await follow.getByRole("button", { name: "Start autonomous follow" }).click();
+  await expect(follow.getByRole("status")).toContainText("Following aerial person 7");
+  await request.post(`${backend}/__test__/follow-scene`, { data: { detections: [] } });
+  await expect(follow.getByRole("status")).toContainText("Target lost");
+  await request.post(`${backend}/__test__/follow-scene`, { data: { detections } });
+  await expect(select.getByRole("option", { name: "Select directly: aerial person 7" })).toHaveCount(1);
+  await expect.poll(async () => (await request.get(`${backend}/api/drone/manual/status`)).json())
+    .toMatchObject({ control_mode: "manual", follow: { state: "stopped" }, axes: { yaw: 0, forward_back: 0 } });
+  const right = panel.getByRole("button", { name: "Hold to move right", exact: true });
+  await right.hover();
+  await page.mouse.down();
+  await expect.poll(() => packetsOf(request)).toContain("rc 100 0 0 0");
+  await page.mouse.up();
+  await panel.getByRole("button", { name: "Land", exact: true }).click();
+});
+
+test("leaving the page stops autonomous movement even while fresh target detections continue", async ({ page, request }) => {
+  const panel = page.getByRole("region", { name: "Tello movement controls" });
+  await panel.getByRole("button", { name: "Connect controls", exact: true }).click();
+  await panel.getByRole("button", { name: "Take off", exact: true }).click();
+  await request.post(`${backend}/__test__/follow-scene`, { data: { detections: [{ id: 7, bbox: [400, 300, 600, 500], conf: .95 }] } });
+  const follow = panel.getByRole("region", { name: "Autonomous person follow" });
+  const select = follow.getByRole("combobox");
+  await expect(select.getByRole("option", { name: "Select directly: aerial person 7" })).toHaveCount(1);
+  await select.selectOption({ label: "Select directly: aerial person 7" });
+  await follow.getByRole("button", { name: "Start autonomous follow" }).click();
+  await expect.poll(async () => (await (await request.get(`${backend}/api/drone/manual/status`)).json()).axes.forward_back).toBeGreaterThan(0);
+  await page.close();
+  await expect.poll(async () => (await request.get(`${backend}/api/drone/manual/status`)).json())
+    .toMatchObject({ control_mode: "manual", input_expired: true, axes: { yaw: 0, forward_back: 0 } });
+});
 const sendState = (request: import("@playwright/test").APIRequestContext, battery: number) =>
   request.post(`${backend}/__test__/state`, { data: { text: `pitch:0;roll:0;yaw:0;h:0;bat:${battery};tof:10;temph:55;time:0;\r\n` } });
 

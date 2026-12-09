@@ -2,16 +2,26 @@
 
 import { useSyncExternalStore } from "react";
 import { formatUtcTime } from "@/utils";
+import { TELEMETRY_DISPLAY } from "@/constants/tactical";
 
 let listeners: Array<() => void> = [];
 let intervalId: ReturnType<typeof setInterval> | null = null;
+let cachedTime = formatUtcTime();
+
+function updateClock() {
+  const nextTime = formatUtcTime();
+  if (nextTime === cachedTime) return;
+  cachedTime = nextTime;
+  listeners.forEach(listener => listener());
+}
+
+const getSnapshot = () => cachedTime;
 
 function subscribe(callback: () => void) {
   listeners.push(callback);
   if (listeners.length === 1 && typeof window !== "undefined") {
-    intervalId = setInterval(() => {
-      listeners.forEach((l) => l());
-    }, 1000);
+    updateClock();
+    intervalId = setInterval(updateClock, TELEMETRY_DISPLAY.millisecondsPerSecond);
   }
   return () => {
     listeners = listeners.filter((l) => l !== callback);
@@ -25,7 +35,7 @@ function subscribe(callback: () => void) {
 export const useSystemClock = (placeholder = "--:--:--") => {
   const utcTime = useSyncExternalStore(
     subscribe,
-    () => formatUtcTime(),
+    getSnapshot,
     () => placeholder
   );
 

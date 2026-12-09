@@ -4,7 +4,7 @@
 
 **Person Detection · Multi-Camera Tracking · Aerial Monitoring**
 
-A tactical dashboard connecting ground-camera intelligence with aerial video and manual drone control.
+A tactical dashboard connecting ground-camera intelligence with aerial video, manual drone control, and optional person following.
 
 [Getting Started](#getting-started) · [Capabilities](#capabilities) · [Documentation](#documentation)
 
@@ -41,7 +41,7 @@ Two dedicated perspectives keep the workflows clear:
 
 ## System Design
 
-The backend handles video acquisition, inference, tracking, and evidence. The frontend displays previews and status, while dedicated API requests handle operator actions. Optional ReID compares appearance across camera views; it does not command the aircraft to follow a person.
+The backend handles video acquisition, inference, tracking, and evidence. The frontend displays previews and status, while dedicated API requests handle operator actions. Optional ReID compares appearance across camera views. The separate autonomous-follow option lets an operator confirm a visible aerial person directly or choose a reviewed ReID candidate, then explicitly start following after manual takeoff. Manual movement immediately takes over.
 
 | Layer | Technologies |
 | --- | --- |
@@ -120,9 +120,9 @@ The manual panel starts in **simulation mode**. To connect a real Tello:
 2. Set `DRONE_CONTROL_MODE=tello` in `backend/.env`.
 3. Restart the backend with one worker and select **Connect controls** with the aircraft on the ground.
 
-SDK acknowledgment confirms the control connection. The manual panel is the single flight-control interface for held movement, rotation, hover, takeoff, and landing.
+SDK acknowledgment confirms the control connection. The flight-control panel provides separate **Manual control** and **Start autonomous follow** options, with shared hover, landing, and emergency controls. To follow, keep the aerial feed open, take off manually, choose a current aerial person or reviewed ReID candidate, and select **Start autonomous follow**. No suspect selection or ReID score starts movement automatically.
 
-> **Development status:** real-flight smoothness remains unverified. Control state is command-derived. The camera is requested after connection, with separate feedback for arriving frames. Measured telemetry and autonomous following remain separate integrations. Automated tests use a local UDP emulator and mocked capture.
+> **Development status:** real-flight smoothness remains unverified. Control state is command-derived. The camera is requested after connection, with separate feedback for arriving frames. Live telemetry is displayed when available. Autonomous follow is implemented with bounded image-based control; physical flight remains unverified. Automated tests use a local UDP emulator and mocked capture.
 
 See the [Tello control guide](docs/tello-manual-control.md) for connection settings and operating limitations.
 

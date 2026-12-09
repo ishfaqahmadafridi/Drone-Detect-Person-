@@ -37,6 +37,16 @@ export const UI_FEEDBACK = { snapshotMs: 800 } as const;
 
 const DRONE_BUTTON_BASE = "min-h-11 touch-none select-none rounded-lg border text-xs font-semibold transition-[transform,background-color,border-color] duration-150 [transition-timing-function:var(--ease-out-spring)] active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300 disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100";
 
+export const DRONE_FOLLOW = {
+  targetsPollMs: 500,
+  panelClass: "flex flex-col gap-3 rounded-xl border border-slate-700 bg-slate-950 p-3",
+  selectClass: "min-h-11 w-full rounded-lg border border-slate-600 bg-slate-900 px-2 text-xs text-slate-100",
+  modesClass: "grid grid-cols-2 gap-2",
+  activeClass: "ring-2 ring-cyan-400",
+  hint: "Confirm a visible person or reviewed ReID candidate, then start follow after takeoff. Uses limited-speed turning and forward/back movement. Manual pads take over immediately.",
+  limitation: "Forward-facing camera only. No obstacle avoidance or measured following distance. Target loss stops follow; select again to restart.",
+} as const;
+
 export const DRONE_MOVEMENT = {
   videoStatusIntervalMs: 2000,
   heartbeatMs: 50,

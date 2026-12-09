@@ -34,7 +34,7 @@ export class DroneMovementSocket {
   }
 
   send(sessionId: string, sequence: number, axes: DroneControlAxes,
-    onStatus: DroneMovementSocketPending["onStatus"], onError: DroneMovementSocketPending["onError"]): boolean {
+    onStatus: DroneMovementSocketPending["onStatus"], onError: DroneMovementSocketPending["onError"], followHeartbeat = false): boolean {
     const socket = this.socket;
     if (!socket || socket.readyState !== WebSocket.OPEN) return false;
     this.pending.set(sequence, { sequence, onStatus, onError });
@@ -44,7 +44,7 @@ export class DroneMovementSocket {
       return true;
     }
     try {
-      socket.send(JSON.stringify({ session_id: sessionId, sequence, axes }));
+      socket.send(JSON.stringify({ session_id: sessionId, sequence, axes, ...(followHeartbeat ? { follow_heartbeat: true } : {}) }));
       this.startWatchdog();
     } catch { this.fail(new Error("Drone movement could not be sent.")); }
     return true;
