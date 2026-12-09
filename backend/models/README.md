@@ -42,10 +42,11 @@ X-TFCLIP is an optional, separate appearance model. It uses clean person crops
 from the existing ground/aerial trackers and returns up to four ranked aerial
 candidates for each selected ground person. It does not replace either detector.
 
-The pretrained weights are installed locally at **`xtfclip.pth.tar`** (434 MB).
+The pretrained weights are tracked with Git LFS at **`xtfclip.pth.tar`** (434 MB).
 The model adapter is `backend/app/services/reid/encoder.py`, and its pinned
-upstream architecture lives in `.runtime/X-TFCLIP/`. Weights and downloaded source
-are ignored by Git. Reinstall them on another machine from `backend` with:
+upstream architecture lives in `.runtime/X-TFCLIP/`. Downloaded upstream
+source is ignored by Git. Run `git lfs pull` after cloning to fetch the weights.
+Install the pinned upstream source on another machine from `backend` with:
 
 ```bash
 python scripts/setup_reid.py --install-source --download-weights

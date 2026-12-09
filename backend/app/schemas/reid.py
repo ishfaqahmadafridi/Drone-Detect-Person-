@@ -3,7 +3,18 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 
+class ReviewRequest(BaseModel):
+    target_key: str
+    track_key: str
+
+
+class RecordingLock(ReviewRequest):
+    track_id: int
+    lost: bool = False
+
+
 class ReIDCandidate(BaseModel):
+    can_lock: bool = False
     track_key: str
     track_id: int
     rank: int
@@ -24,6 +35,7 @@ class ReIDTarget(BaseModel):
 
 
 class ReIDStatus(BaseModel):
+    recording_lock: RecordingLock | None = None
     status: Literal["disabled", "idle", "loading", "ready", "error"]
     message: str
     model: str = "X-TFCLIP"

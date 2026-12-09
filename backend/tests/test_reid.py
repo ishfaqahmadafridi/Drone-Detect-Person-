@@ -68,6 +68,31 @@ class ReIDTests(unittest.TestCase):
         self.assertEqual(crop[0, 0].tolist(), [255, 0, 0])
         self.assertTrue(candidates[0].image.startswith("data:image/jpeg;base64,"))
 
+    def test_recorded_review_requires_visible_candidate_and_stays_lost_after_gap(self):
+        from app.schemas.reid import ReviewRequest
+        self.ready()
+        target = self.service.snapshot().targets[0]
+        choice = ReviewRequest(target_key=target.target_key, track_key=target.candidates[0].track_key)
+        with self.assertRaises(ValueError):
+            self.service.confirm_recording(choice)
+        def observe(channel, detections):
+            rows = [dict(d) for d in detections]
+            self.service.observe(channel, self.frame, rows, 10, "file", [1], recorded_file=True)
+            return rows
+        observe("ground", self.detections)
+        observe("aerial", self.detections)
+        self.assertFalse(self.service.confirm_recording(choice).recording_lock.lost)
+        rows = observe("aerial", self.detections)
+        self.assertEqual([row["id"] for row in rows if row.get("recording_lock")], [1])
+        observe("aerial", [])
+        self.assertTrue(self.service.snapshot().recording_lock.lost)
+        self.assertFalse(any(row.get("recording_lock") for row in observe("aerial", self.detections)))
+        self.service.confirm_recording(choice)
+        self.service.observe("aerial", self.frame, [], 11, "rtsp", [])
+        self.assertIsNone(self.service.snapshot().recording_lock)
+        with self.assertRaises(ValueError):
+            self.service.confirm_recording(choice)
+
     def test_no_reference_reports_waiting_even_if_model_was_loaded(self):
         self.ready()
         self.service.select([])

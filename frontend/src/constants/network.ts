@@ -88,7 +88,10 @@ export const CHANNEL_POLL_INTERVAL_MS = 1500;
 export const CHANNEL_STATUS_PATH = "/stream/status";
 export const PRIMARY_CAMERA_PATH = "/stream/camera";
 export const CHANNEL_REPLAY_PATH = "/stream/replay";
-export const REID_API = { status: "/reid/status", retry: "/reid/retry", pollIntervalMs: 2000 } as const;
+export const REID_API = {
+  status: "/reid/status", retry: "/reid/retry", pollIntervalMs: 2000,
+  confirm: "/reid/recording/confirm", release: "/reid/recording/release",
+} as const;
 export function getChannelStreamUrl(channel: "ground" | "aerial", revision: number, cameraId?: string) {
   return `/api/stream/video_feed?channel=${channel}&t=${revision}${cameraId ? `&camera_id=${encodeURIComponent(cameraId)}` : ""}`;
 }

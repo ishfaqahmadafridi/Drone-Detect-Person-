@@ -87,3 +87,4 @@ Thumbs.db
 backend/uploads/
 
 !backend/models/yolo26n.pt
+!backend/models/xtfclip.pth.tar

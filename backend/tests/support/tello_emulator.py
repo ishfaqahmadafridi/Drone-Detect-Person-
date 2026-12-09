@@ -24,6 +24,10 @@ class TelloEmulator:
                 data, address = self.socket.recvfrom(1024)
             except socket.timeout:
                 continue
+            except ConnectionResetError:
+                # Windows reports ICMP replies when a previous test's UDP peer closed.
+                # Keep serving later clients after a delayed acknowledgement hits it.
+                continue
             except OSError:
                 break
             command = data.decode("ascii")

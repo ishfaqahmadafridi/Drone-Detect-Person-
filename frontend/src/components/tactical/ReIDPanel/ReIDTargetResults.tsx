@@ -2,7 +2,7 @@ import type { ReIDTargetResultsProps } from "@/types";
 import { REID_UI } from "@/constants/tactical";
 import { ReIDCandidateCard } from "./ReIDCandidateCard";
 
-export function ReIDTargetResults({ target }: ReIDTargetResultsProps) {
+export function ReIDTargetResults({ target, pending, onConfirm }: ReIDTargetResultsProps) {
   return (
     <section className="space-y-3" aria-label={`Matches for ground person ${target.ground_track_id}`}>
       <div className="flex items-center gap-3">
@@ -27,7 +27,8 @@ export function ReIDTargetResults({ target }: ReIDTargetResultsProps) {
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
         {target.candidates.map(candidate => (
-          <ReIDCandidateCard key={candidate.track_key} candidate={candidate} />
+          <ReIDCandidateCard key={candidate.track_key} candidate={candidate} pending={pending}
+            onConfirm={() => onConfirm(candidate.track_key)} />
         ))}
       </div>
     </section>

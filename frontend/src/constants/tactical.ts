@@ -483,6 +483,8 @@ export const VIDEO_TESTING = {
   boxLabelClass: "absolute top-0 left-0 whitespace-nowrap bg-slate-950 text-xs text-slate-50 px-1",
 } as const;
 
+export const FOLLOW_DEMO = { centerX: 150, centerY: 75, walkWidth: 80, walkHeight: 22, periodMs: 12000, cameraLagMs: 350 } as const;
+
 export const REID_UI = {
   panelClass: "rounded-xl border border-slate-700 bg-slate-950 p-4 text-slate-200 space-y-4",
   mutedClass: "text-sm text-slate-400",

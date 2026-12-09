@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { ReIDStatus } from "@/types";
+import type { RecordingChoice, ReIDStatus } from "@/types";
 import { REID_API } from "@/constants/network";
 import { reidApi } from "@/services/api/reidApi";
 import { apiErrorMessage } from "@/utils/apiError";
@@ -52,18 +52,22 @@ export function useReID() {
     }
   };
 
-  const retry = async () => {
+  const update = async (operation: () => Promise<ReIDStatus>) => {
     if (pending) return;
     revision.current += 1;
     setPending(true);
     try {
-      const result = await reidApi.retry();
+      const result = await operation();
       if (mounted.current) { setStatus(result); setError(""); }
     } catch (failure) {
       if (mounted.current) setError(apiErrorMessage(failure));
     } finally {
+      revision.current += 1;
       if (mounted.current) setPending(false);
     }
   };
-  return { status, error, pending, retry, reconnect, groundCameraId };
+  const retry = () => update(reidApi.retry);
+  const review = (action: "confirm" | "release", choice: RecordingChoice) =>
+    update(() => reidApi.review(action, choice));
+  return { status, error, pending, retry, reconnect, groundCameraId, review };
 }

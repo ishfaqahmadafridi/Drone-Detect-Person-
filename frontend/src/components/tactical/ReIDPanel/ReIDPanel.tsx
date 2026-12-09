@@ -7,7 +7,8 @@ import { getChannelStreamUrl } from "@/constants/network";
 import { useVideoStreamUrl } from "@/hooks/useVideoStreamUrl";
 
 export function ReIDPanel() {
-  const { status, error, pending, retry, reconnect, groundCameraId } = useReID();
+  const { status, error, pending, retry, reconnect, groundCameraId, review } = useReID();
+  const lock = status?.recording_lock;
   const groundStreamUrl = useVideoStreamUrl(getChannelStreamUrl("ground", 0, groundCameraId));
   return (
     <section className={REID_UI.panelClass} aria-label="Ground to aerial person matching">
@@ -51,8 +52,14 @@ export function ReIDPanel() {
                   ? ` · Last completed batch: ${(status.last_inference_ms / 1000).toFixed(1)} seconds`
                   : ""}
               </p>
+              {lock && <div className="flex items-center gap-3">
+                <span role="status">{lock.lost ? "Track lost. Confirm a visible candidate again." : `Recorded track locked · Aerial ID ${lock.track_id}`}</span>
+                <button className={VIDEO_TESTING.buttonClass} disabled={pending}
+                  onClick={() => void review("release", lock)}>Clear lock</button>
+              </div>}
               {status.targets.map(target => (
-                <ReIDTargetResults key={target.target_key} target={target} />
+                <ReIDTargetResults key={target.target_key} target={target} pending={pending}
+                  onConfirm={track_key => void review("confirm", { target_key: target.target_key, track_key })} />
               ))}
             </>
           )}

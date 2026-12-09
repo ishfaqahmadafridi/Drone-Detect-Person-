@@ -105,4 +105,4 @@ class ParallelChannelTests(unittest.TestCase):
             observe.assert_not_called()
             channels._channels["ground"] = session
             observer(None, [], 2, "file", [])
-            observe.assert_called_once_with("ground", None, [], 2, "file", [])
+            observe.assert_called_once_with("ground", None, [], 2, "file", [], recorded_file=False)

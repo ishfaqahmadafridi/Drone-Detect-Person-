@@ -27,6 +27,7 @@ class TelemetryFormatter:
                 continue
             pid = p.get("id", -1)
             sanitized.append({
+                **({"recording_lock": True} if p.get("recording_lock") else {}),
                 "id": pid,
                 "conf": round(float(p.get("conf", 0.0)), 2),
                 "bbox": p.get("bbox", [0, 0, 0, 0]),

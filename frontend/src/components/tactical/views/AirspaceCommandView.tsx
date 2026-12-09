@@ -7,6 +7,7 @@ import React from "react";
 import { AirspaceCommandViewProps } from "@/types";
 import { useAppSelector } from "@/store";
 import { VideoViewport } from "../VideoViewport";
+import { FollowDemo } from "./FollowDemo";
 import { DeviceDeckCard } from "../FlightControlDeck";
 import { TelemetryCards } from "../TelemetryCards";
 import { TuningPanel } from "../TuningPanel";
@@ -65,6 +66,7 @@ export const AirspaceCommandView: React.FC<AirspaceCommandViewProps> = ({
             onToggleTuning={() => setIsTuningOpen(open => !open)}
           />
 
+          {activeViewMode === "aerial" && <FollowDemo />}
           {/* Expandable Detection Tuning Panel */}
           {isTuningOpen && <TuningPanel />}
 

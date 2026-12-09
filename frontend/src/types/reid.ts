@@ -1,4 +1,15 @@
+export interface RecordingChoice {
+  target_key: string;
+  track_key: string;
+}
+
+export interface RecordingLock extends RecordingChoice {
+  track_id: number;
+  lost: boolean;
+}
+
 export interface ReIDCandidate {
+  can_lock?: boolean;
   track_key: string;
   track_id: number;
   rank: number;
@@ -19,6 +30,7 @@ export interface ReIDTarget {
 }
 
 export interface ReIDStatus {
+  recording_lock?: RecordingLock | null;
   status: "disabled" | "idle" | "loading" | "ready" | "error";
   message: string;
   model: string;

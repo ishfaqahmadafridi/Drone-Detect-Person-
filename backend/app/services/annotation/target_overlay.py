@@ -39,8 +39,12 @@ def draw_detections_and_trails(
         x1, y1, x2, y2 = person['bbox']
         conf = person['conf']
 
-        box_color = theme.COLOR_LOCKED if is_selected else theme.COLOR_SAFE
+        recorded_lock = person.get("recording_lock", False)
+        box_color = theme.COLOR_LOCKED if is_selected or recorded_lock else theme.COLOR_SAFE
         tag = (f"Person #{pid} {conf:.0%}" if pid is not None else f"Person {conf:.0%} (pending ID)") + (" SELECTED" if is_selected else "")
+
+        if recorded_lock:
+            tag += " | REVIEW LOCK"
 
         # Render motion trails
         if config.show_track_trails and track_history and pid in track_history:

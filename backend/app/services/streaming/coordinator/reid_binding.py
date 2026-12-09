@@ -1,6 +1,9 @@
 """Connect stream events to cross-camera identity tracking."""
 
 
+from pathlib import Path
+
+
 def bind_reid(session, is_active=None):
     from app.services.reid.service import reid_service
 
@@ -13,7 +16,8 @@ def bind_reid(session, is_active=None):
     def observe(frame, detections, frame_idx, source_type, selected_ids):
         if active():
             reid_service.observe(view(), frame, detections,
-                                 frame_idx, source_type, selected_ids)
+                                 frame_idx, source_type, selected_ids,
+                                 recorded_file=source_type == "file" and Path(session.source_provider.source_path).is_file())
 
     def invalidate():
         if active():

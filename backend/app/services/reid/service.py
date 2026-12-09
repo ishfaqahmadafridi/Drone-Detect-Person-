@@ -13,7 +13,7 @@ from collections import deque
 from dataclasses import replace
 
 from app.core.config import ReIDConfig
-from app.schemas.reid import ReIDCandidate, ReIDStatus, ReIDTarget
+from app.schemas.reid import RecordingLock, ReIDCandidate, ReIDStatus, ReIDTarget
 from app.services.reid.crops import normalized_embedding, person_crop, thumbnail
 from app.services.reid.tracklets import EncodingJob, Tracklet
 from app.services.reid.worker import ModelWorker
@@ -33,6 +33,9 @@ class ReIDService:
         self._worker = None
         self._tracks = {"ground": {}, "aerial": {}}
         self._references = {}
+        self._recordings = set()
+        self._visible_recorded_keys = set()
+        self._recording_lock = None
         self._frozen_ground = {}
         self._selected_ids = set()
         self._generation = 0
@@ -49,6 +52,7 @@ class ReIDService:
                 return
             self._generation += 1
             self._selected_ids = ids
+            self._recording_lock = None
             active_ids = sorted(ids)[:self.settings.max_targets]
             self._references = {pid: ref for pid, ref in self._references.items() if pid in active_ids}
             for pid in active_ids:
@@ -85,11 +89,33 @@ class ReIDService:
         with self._lock:
             self._generation += 1
             self._tracks[channel].clear()
+            self._recordings.discard(channel)
+            self._recording_lock = None
+            if channel == "aerial":
+                self._visible_recorded_keys.clear()
             if channel == "ground":
                 self._references.clear()
                 self._frozen_ground.clear()
                 self._selected_ids.clear()
             self._wake.set()
+
+    def confirm_recording(self, request):
+        with self._lock:
+            status = self.snapshot()
+            for target in status.targets:
+                if target.target_key == request.target_key:
+                    for candidate in target.candidates:
+                        if candidate.can_lock and candidate.track_key == request.track_key:
+                            self._recording_lock = RecordingLock(**request.model_dump(), track_id=candidate.track_id)
+                            return self.snapshot()
+            raise ValueError("This match is no longer visible in the recordings. Review the current candidates.")
+
+    def release_recording(self, request):
+        with self._lock:
+            lock = self._recording_lock
+            if lock and (lock.target_key, lock.track_key) == (request.target_key, request.track_key):
+                self._recording_lock = None
+            return self.snapshot()
 
     def _expire(self, now):
         for tracks in self._tracks.values():
@@ -97,13 +123,17 @@ class ReIDService:
                 if now - tracks[pid].last_seen > self.settings.track_ttl_seconds:
                     del tracks[pid]
 
-    def observe(self, channel, frame, detections, frame_idx, source_type, selected_ids):
+    def observe(self, channel, frame, detections, frame_idx, source_type, selected_ids, *, recorded_file=False):
         """Cheap sampled work only; synthetic fallback never generates identity matches."""
         if not self.settings.enabled or self._stop.is_set():
             return
         with self._lock:
             now = time.monotonic()
             self._expire(now)
+            if recorded_file and source_type == "file":
+                self._recordings.add(channel)
+            elif channel in self._recordings:
+                self.reset_channel(channel)
             if source_type == "synthetic":
                 if self._tracks[channel] or (channel == "ground" and self._references):
                     self.reset_channel(channel)
@@ -142,6 +172,18 @@ class ReIDService:
                 track.frame_idx = frame_idx
                 track.image = thumbnail(crop, self.settings.jpeg_quality)
                 track.version += 1
+            if channel == "aerial":
+                self._visible_recorded_keys = {
+                    tracks[pid].key for pid in visible_ids if pid in tracks
+                } if channel in self._recordings else set()
+                lock = self._recording_lock
+                if lock and not lock.lost:
+                    if lock.track_key not in self._visible_recorded_keys:
+                        lock.lost = True
+                    else:
+                        for detection in detections:
+                            if detection.get("id") == lock.track_id:
+                                detection["recording_lock"] = True
             if channel == "ground":
                 self.select(selected_ids)
                 for pid, ref in self._references.items():
@@ -261,6 +303,7 @@ class ReIDService:
                         if score < self.settings.min_similarity:
                             continue
                         candidates.append(ReIDCandidate(
+                            can_lock=len(self._recordings) == 2 and track.key in self._visible_recorded_keys,
                             track_key=track.key, track_id=track.track_id, rank=len(candidates) + 1,
                             similarity=round(score, 4), image=track.embedding_image,
                             frame_idx=track.embedding_frame_idx, seen_at=track.embedding_seen_at))
@@ -277,7 +320,7 @@ class ReIDService:
                 message = "Select a person in the ground panel to create a matching reference."
             if len(self._selected_ids) > self.settings.max_targets:
                 message += f" ReID is limited to the first {self.settings.max_targets} selected ground IDs."
-            return ReIDStatus(status=reported_status, message=message,
+            return ReIDStatus(status=reported_status, message=message, recording_lock=self._recording_lock,
                               threshold_configured=self.settings.min_similarity > -1,
                               targets=targets, gallery_tracks=len(self._tracks["aerial"]),
                               last_inference_ms=self._inference_ms, generation=self._generation)
