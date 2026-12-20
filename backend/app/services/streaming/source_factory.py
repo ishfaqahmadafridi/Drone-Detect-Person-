@@ -6,6 +6,7 @@ All source-type routing lives here — StreamSourceProvider only calls build().
 """
 
 from app.core.config import STREAM_HTTP_TIMEOUT_SECONDS, STREAM_MAX_FRAME_WIDTH, BLOCKED_WEBCAM_DEVICE
+from app.utils.stream_url import is_http_url
 from app.services.streaming.sources import (
     BaseFrameSource,
     DeviceFrameSource,
@@ -54,9 +55,7 @@ class SourceFactory:
         if source_type == "webcam":
             return self._build_webcam(source_path)
 
-        if isinstance(source_path, str) and (
-            source_path.startswith("http://") or source_path.startswith("https://")
-        ):
+        if is_http_url(source_path):
             return self._build_http(source_path)
 
         # File or RTSP path — delegate to DeviceFrameSource (handles both)

@@ -2,9 +2,12 @@
 HTTP Endpoint Normalizer: Sanitizes camera stream URLs and extracts Basic Auth headers.
 """
 
-from urllib.parse import urlparse
 import base64
+import logging
+from urllib.parse import urlparse
 from typing import Optional
+
+logger = logging.getLogger(__name__)
 
 
 class HttpEndpointNormalizer:
@@ -23,7 +26,7 @@ class HttpEndpointNormalizer:
                 token = base64.b64encode(f"{user}:{pwd}".encode("utf-8")).decode("ascii")
                 return f"Basic {token}"
         except Exception:
-            pass
+            logger.debug("Could not read credentials from the stream URL", exc_info=True)
         return None
 
     @staticmethod

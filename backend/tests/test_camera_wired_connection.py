@@ -73,6 +73,8 @@ class TestCameraWiredConnection(unittest.TestCase):
             "connection_mode": "wired",
         }
 
+        # Webcams are a ground-view source; do not depend on whichever view an earlier test left active.
+        self.client.post("/api/stream/view", params={"view": "ground"})
         switch_resp = self.client.post("/api/stream/source", json=payload)
         self.assertEqual(switch_resp.status_code, 200)
 

@@ -45,7 +45,7 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 describe("autonomous mode arbitration", () => {
-  const target = { target_key: "person-key", track_id: 7, confidence: .9 };
+  const target = { target_key: "person-key", track_id: 7, confidence: .9, followable: true };
   const autonomous: DroneControlStatus = { ...base, connected: true, flight_state: "airborne", control_mode: "autonomous",
     follow: { state: "following", target_id: 7, reason: "Following" } };
 

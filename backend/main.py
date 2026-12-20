@@ -11,6 +11,8 @@ from fastapi.staticfiles import StaticFiles
 
 from app.api.v1.router import api_router
 from app.api.v1.endpoints import ws
+from app.core.constants import API_CONTRACT_VERSION
+from app.schemas.config import HealthResponse
 from app.core.config import SNAPSHOTS_DIR, RECORDINGS_DIR, API_HOST, API_PORT, API_RELOAD
 from app.services.reid.service import reid_service
 from app.services.drone_control.controller import drone_movement_controller
@@ -52,13 +54,14 @@ def get_root():
         "health": "/api/health"
     }
 
-@app.get("/health")
-@app.get("/api/health")
+@app.get("/health", response_model=HealthResponse)
+@app.get("/api/health", response_model=HealthResponse)
 def get_health():
     return {
         "status": "online",
         "service": "AERO-GUARD Drone Aerial Detection Microservice",
-        "timestamp": datetime.now().isoformat()
+        "timestamp": datetime.now().isoformat(),
+        "contract_version": API_CONTRACT_VERSION,
     }
 
 # Mount static snapshots & recordings

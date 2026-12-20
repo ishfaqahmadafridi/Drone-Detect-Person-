@@ -6,6 +6,7 @@ import os
 from typing import Tuple
 import cv2
 from app.simulator.generator import create_synthetic_drone_video
+from app.utils.stream_url import is_http_url, is_rtsp_url
 
 def validate_video_source(source: str) -> Tuple[bool, str]:
     """
@@ -13,7 +14,7 @@ def validate_video_source(source: str) -> Tuple[bool, str]:
     """
     if source.isdigit():
         return True, "webcam"
-    if source.startswith(("rtsp://", "http://", "https://")):
+    if is_rtsp_url(source) or is_http_url(source):
         return True, "stream"
     if os.path.exists(source):
         return True, "file"

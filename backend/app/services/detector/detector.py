@@ -16,6 +16,7 @@ from app.core.constants import DEFAULT_CONFIDENCE_THRESHOLD, DEFAULT_IOU_THRESHO
 from app.services.inference_service import inference_service, MultiViewInferenceService
 from app.services.tracking_service import tracking_service, TargetTrackerService
 from app.services.annotation_service import TacticalFrameAnnotator
+from app.services.detector.precision import precision_kwargs
 from app.services.detector.profiler import FPSProfiler
 
 
@@ -38,6 +39,7 @@ class DronePersonDetectorService:
         # Pre-warm default view model
         self.model = self.inference.get_model(self.active_view)
         self._apply_profile(preserve_overrides=True)
+        self._generation = self.inference.generation
         
         # FPS Profiler
         self._profiler = FPSProfiler(window_seconds=FPS_WINDOW_SECONDS)
@@ -75,6 +77,18 @@ class DronePersonDetectorService:
         if hasattr(self.inference, "reset_tracking"):
             self.inference.reset_tracking()
 
+    def _model_swapped(self) -> bool:
+        generation = getattr(self.inference, "generation", 0)
+        return isinstance(generation, int) and generation != getattr(self, "_generation", 0)
+
+    def _reload_swapped_model(self):
+        """Pick up a hot-swapped model (e.g. aerial profile change) at a frame boundary."""
+        self._generation = self.inference.generation
+        self.model = self.inference.get_model(self.active_view)
+        self._apply_profile(preserve_overrides=True)
+        # The new model starts a fresh tracker; leave the shared ground trackers untouched.
+        self.track_history.clear()
+
     def set_view(self, view: str) -> str:
         if view == self.active_view:
             return self.active_view
@@ -96,6 +110,8 @@ class DronePersonDetectorService:
         """
         self._profiler.tick()
 
+        if self.active_view == "aerial" and self._model_swapped():
+            self._reload_swapped_model()
         if view is not None and view != self.active_view:
             self.set_view(view)
         current_view = self.active_view
@@ -125,7 +141,8 @@ class DronePersonDetectorService:
                 imgsz=self.config.img_size,
                 tracker=tracker_file,
                 persist=True,
-                verbose=False
+                verbose=False,
+                **precision_kwargs(self.config.device)
             )
         else:
             results = model.predict(
@@ -135,7 +152,8 @@ class DronePersonDetectorService:
                 classes=target_classes,
                 device=self.config.device,
                 imgsz=self.config.img_size,
-                verbose=False
+                verbose=False,
+                **precision_kwargs(self.config.device)
             )
 
         detected_persons: List[Dict] = []
@@ -201,5 +219,5 @@ class DronePersonDetectorService:
             threat_level=threat_level,
             alert_msg=alert_msg,
             fps=self.fps,
-            track_history=self.track_history
+            track_history=self.track_history # type: ignore
         )

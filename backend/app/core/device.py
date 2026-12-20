@@ -2,6 +2,7 @@
 Hardware acceleration device detector for Computer Vision and PyTorch inference.
 """
 
+import logging
 import os
 
 
@@ -19,7 +20,9 @@ def get_optimal_device() -> str:
 
         if torch.cuda.is_available():
             return "cuda"
-    except Exception:
-        pass
+    except Exception as exc:
+        logging.warning("CUDA check failed (%s); using CPU. Detection will be slow.", exc)
+        return "cpu"
 
+    logging.warning("No CUDA device available; using CPU. Detection will be slow.")
     return "cpu"

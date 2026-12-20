@@ -15,6 +15,18 @@ export interface ModelProfileInfo {
   description: string;
 }
 
+export interface AerialModelOption {
+  id: string;
+  label: string;
+  filename: string;
+}
+
+export interface AerialModelResponse {
+  active: string;
+  options: AerialModelOption[];
+  message?: string | null;
+}
+
 export interface ModelsStatusResponse {
   active_view: "aerial" | "ground";
   device: string;
@@ -36,4 +48,10 @@ export interface TestConnectionResponse {
   latency_ms?: number;
   message: string;
   effective_url?: string;
+}
+
+export interface HealthStatus {
+  status: string;
+  /** Missing on a backend older than the contract check. */
+  contract_version?: number;
 }

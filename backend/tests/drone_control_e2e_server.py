@@ -11,8 +11,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from fastapi import FastAPI
 from app.api.v1.endpoints import drone_control
-from app.core.config import TelloControlConfig
+from dataclasses import replace
+
+from app.core.config import FollowControlConfig, TelloControlConfig
 from app.services.drone_control.controller import DroneMovementController
+from app.services.drone_control.follow import FollowTargetStore
 from tests.support.tello_emulator import TelloEmulator
 
 emulator = TelloEmulator()
@@ -20,7 +23,9 @@ config = TelloControlConfig(mode="tello", host="127.0.0.1", port=emulator.port,
                             local_port=0, state_port=0, command_timeout=0.3,
                             flight_command_timeout=0.6, connect_attempts=1, command_gap=0.0,
                             send_interval=0.02, input_timeout=0.3)
-controller = DroneMovementController(config)
+# A short loss grace keeps the hover-then-release path quick to exercise in the browser.
+follow_store = FollowTargetStore(replace(FollowControlConfig(), loss_grace=1.0))
+controller = DroneMovementController(config, follow_store=follow_store)
 drone_control.drone_movement_controller = controller
 
 class TestAerialStream:

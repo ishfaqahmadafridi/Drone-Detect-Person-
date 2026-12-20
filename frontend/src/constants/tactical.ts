@@ -38,13 +38,72 @@ export const UI_FEEDBACK = { snapshotMs: 800 } as const;
 const DRONE_BUTTON_BASE = "min-h-11 touch-none select-none rounded-lg border text-xs font-semibold transition-[transform,background-color,border-color] duration-150 [transition-timing-function:var(--ease-out-spring)] active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300 disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100";
 
 export const DRONE_FOLLOW = {
+  /** Keep the last people list this long when a slow detection returns nobody, so the picker does not flicker. */
+  targetHoldMs: 1500,
   targetsPollMs: 500,
   panelClass: "flex flex-col gap-3 rounded-xl border border-slate-700 bg-slate-950 p-3",
   selectClass: "min-h-11 w-full rounded-lg border border-slate-600 bg-slate-900 px-2 text-xs text-slate-100",
   modesClass: "grid grid-cols-2 gap-2",
   activeClass: "ring-2 ring-cyan-400",
-  hint: "Confirm a visible person or reviewed ReID candidate, then start follow after takeoff. Uses limited-speed turning and forward/back movement. Manual pads take over immediately.",
-  limitation: "Forward-facing camera only. No obstacle avoidance or measured following distance. Target loss stops follow; select again to restart.",
+  /** Lowest ReID cosine score that raises the "Suspect re-identified, follow?" prompt. Tune on real footage. */
+  suggestMinSimilarity: 0.5,
+  suggestClass: "flex flex-col gap-2 rounded-lg border border-amber-400 bg-amber-950/40 p-3 text-xs text-amber-100",
+  suggestActionsClass: "grid grid-cols-2 gap-2",
+  pickerClass: "flex flex-col gap-2",
+  pickerChipsClass: "flex flex-wrap gap-2",
+  pickerWeakClass: "opacity-60",
+  pickerWeakHint: "Too uncertain to steer the drone. Wait for a clearer view.",
+  suggestTitle: "Suspect re-identified, follow?",
+  suggestNote: "A match is not proof of identity.",
+  blockerId: "follow-start-blocker",
+  startBlockers: {
+    disconnected: "Connect the flight controls first.",
+    busy: "",
+    landed: "Take off first; follow never takes off by itself.",
+    no_target: "Pick a person above. Auto follow needs a locked person the drone is sure about.",
+  },
+  followSuspectLabel: "Follow suspect",
+  dismissLabel: "Dismiss",
+  controlModeTitle: "Control mode",
+  manualLabel: "Manual control",
+  startLabel: "Start autonomous follow",
+  restartLabel: "Restart follow",
+  defaultReason: "Manual control selected.",
+  noTargets: "No fresh targets. Keep the aerial feed open; real flight requires the live Tello camera.",
+  pickerTopClass: "ring-1 ring-amber-300",
+  pickerTopLabel: "Top match",
+  pickerSelectedLabel: "Selected",
+  pickerNoneSelected: "none yet",
+  unavailableReasons: {
+    source_not_live: "Recorded or simulated video cannot be followed. Start the live Tello camera to enable auto follow.",
+    no_fresh_frames: "Detection is too slow or paused (no fresh frames). Wait for the video to run smoothly.",
+  },
+  pickerEmpty: "No one detected in the aerial view yet. Keep the Tello camera feed open.",
+  pickerHint: "No ReID needed: read the person's number on the aerial video, then tap the same number here.",
+  modeManual: "Mode: manual pick (ReID not used)",
+  modeReid: "Mode: ReID match",
+  modeNone: "Mode: nobody selected",
+  maxCandidateCards: 4,
+  candidatesTitle: "Matches for the ground person",
+  candidatesClass: "flex flex-col gap-2",
+  candidateGridClass: "grid grid-cols-2 gap-2",
+  candidateCardClass: "flex flex-col gap-1 rounded-lg border border-slate-700 bg-slate-900 p-2 text-xs text-slate-100",
+  candidateImageClass: "h-28 w-full rounded bg-slate-950 object-contain",
+  similarityLabel: "Similarity",
+  lockLabel: "Lock & follow",
+  lockedLabel: "Locked",
+  reidSelectLabel: "ReID candidate (optional)",
+  reidSelectPlaceholder: "Choose a reviewed ReID candidate",
+  hint: "Confirm a visible person or reviewed ReID candidate, then start follow after takeoff. Uses limited-speed turning, sideways, forward/back and climb/descend movement inside a height band. Manual pads take over immediately.",
+  limitation: "Forward-facing camera only. No obstacle avoidance or measured following distance. If the person is lost the drone hovers and keeps the lock briefly, then stops; lock again to restart.",
+} as const;
+
+export const AERIAL_MODEL_SWITCH = {
+  panelClass: "flex flex-col gap-2 rounded-xl border border-slate-700 bg-slate-950 p-3",
+  optionsClass: "grid grid-cols-1 gap-2",
+  activeClass: "ring-2 ring-cyan-400",
+  hint: "Switch if aerial boxes look unstable. Tracking restarts and ReID re-collects its samples (about 3 s). Not saved: the .env default returns after a backend restart.",
+  followingNote: "Stop autonomous follow before changing the aerial model.",
 } as const;
 
 export const DRONE_MOVEMENT = {
@@ -57,6 +116,9 @@ export const DRONE_MOVEMENT = {
   defaultPower: 100,
   maxPower: 100,
   lowBatteryPercent: 20,
+  /** Tello throttles and drops its link when hot; the recordings failed at 61-67 °C. */
+  highTempC: 60,
+  linkLostMessage: "Drone link lost — rejoin the TELLO Wi-Fi, then select Connect controls.",
   title: "Tello flight control",
   panelClass: "@container flex flex-col gap-4 text-slate-100",
   headerClass: "flex flex-wrap items-center justify-between gap-2",
@@ -501,6 +563,7 @@ export const REID_UI = {
   errorClass: "text-sm text-amber-300",
   cardClass: "rounded-lg border border-slate-700 bg-slate-900 p-3 space-y-2",
   portraitClass: "h-40 w-20 object-contain rounded bg-slate-950",
+  collectingHint: "Keep the person visible. If the clip has ended or they left the frame, replay the clip and select them again.",
   stateLabels: {
     collecting: "Collecting clear ground frames",
     searching: "Waiting for complete aerial tracks and matching results",
@@ -832,4 +895,25 @@ export const VIEWPORT_CONTROLS = {
   snapshot: { idle: "Snapshot", pending: "Saving…", success: "Snapshot saved to evidence." },
   fullscreen: { enter: "Fullscreen", exit: "Exit fullscreen", unsupported: "Fullscreen is unavailable in this browser" },
   feedbackDurationMs: 3000,
+} as const;
+
+/** Detects an old backend running behind a newer frontend (the cause of phantom bugs). */
+export const API_CONTRACT = {
+  /** Must equal API_CONTRACT_VERSION in backend/app/core/constants.py (a backend test enforces it). */
+  expectedVersion: 2,
+  recheckMs: 30000,
+  bannerClass: "flex flex-wrap items-center gap-2 border-b border-amber-400 bg-amber-950 px-4 py-2 text-xs text-amber-100",
+  title: "Backend is out of date.",
+  unknownVersion: "an older build",
+  restartHint: "Stop the backend and start it again from the backend folder: python -m uvicorn main:app --host 127.0.0.1 --port 8000",
+} as const;
+
+export const ACTION_ERROR = {
+  bannerClass: "flex flex-wrap items-center gap-2 border-b border-red-400 bg-red-950 px-4 py-2 text-xs text-red-100",
+  dismissClass: "ml-auto rounded border border-red-300 px-2 py-0.5 font-semibold text-red-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-200",
+  dismissLabel: "Dismiss",
+  switchView: "Could not switch the camera view.",
+  selectCamera: "Could not select that camera.",
+  connectFeed: "Could not connect that feed.",
+  fallbackDetail: "Check the backend connection and try again.",
 } as const;

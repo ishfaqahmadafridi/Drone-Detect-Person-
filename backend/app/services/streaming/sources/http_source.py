@@ -4,6 +4,7 @@ Uses urllib with configurable timeouts, URL normalization, and downsampling.
 """
 
 from app.core.config import STREAM_HTTP_TIMEOUT_SECONDS, STREAM_MAX_FRAME_WIDTH
+import logging
 import urllib.request
 from typing import Tuple, Optional
 import numpy as np
@@ -16,6 +17,8 @@ except ImportError:
 from app.services.streaming.sources.base import BaseFrameSource
 from app.services.streaming.sources.http.endpoint_normalizer import HttpEndpointNormalizer
 from app.services.streaming.sources.http.frame_decoder import HttpFrameDecoder
+
+logger = logging.getLogger(__name__)
 
 
 class HttpFrameSource(BaseFrameSource):
@@ -64,7 +67,7 @@ class HttpFrameSource(BaseFrameSource):
                     if frame is not None:
                         return True, HttpFrameDecoder.resize_max_width(frame, self.max_width)
         except Exception:
-            pass
+            logger.debug("HTTP snapshot read failed; trying the stream", exc_info=True)
 
         # 2. Secondary fallback: Stream via cv2.VideoCapture on raw URL
         try:
@@ -76,7 +79,7 @@ class HttpFrameSource(BaseFrameSource):
                 if ret and frame is not None:
                     return True, HttpFrameDecoder.resize_max_width(frame, self.max_width)
         except Exception:
-            pass
+            logger.debug("HTTP stream read failed", exc_info=True)
 
         return False, None
 
@@ -85,5 +88,5 @@ class HttpFrameSource(BaseFrameSource):
             try:
                 self._video_cap.release()
             except Exception:
-                pass
+                logger.debug("HTTP capture release failed", exc_info=True)
             self._video_cap = None

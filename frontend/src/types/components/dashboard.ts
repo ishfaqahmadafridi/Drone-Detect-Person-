@@ -35,3 +35,14 @@ export interface TacticalOverlaysProps {
 export interface DroneDashboardProps {
   initialTab?: TacticalNavTab;
 }
+
+export interface BackendVersionBannerProps {
+  /** Version the running backend reported, or null when it reported none. */
+  backendVersion: number | null;
+  expectedVersion: number;
+}
+
+export interface ActionErrorBannerProps {
+  message: string;
+  onDismiss: () => void;
+}

@@ -3,5 +3,6 @@
   "backendPort": "8000",
   "frontendPort": "3000",
   "apiBasePath": "/api",
-  "proxyPrefixes": ["api", "snapshots", "recordings", "ws"]
+  "proxyPrefixes": ["api", "snapshots", "recordings", "ws"],
+  "allowedDevOrigins": ["127.0.0.1"]
 }

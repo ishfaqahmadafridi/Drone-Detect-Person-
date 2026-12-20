@@ -141,9 +141,9 @@ test("autonomous follow commands the emulator, stops on loss, and preserves sepa
   await panel.getByRole("button", { name: "Take off", exact: true }).click();
   const detections = [{ id: 7, bbox: [750, 300, 950, 500], conf: .95 }];
   await request.post(`${backend}/__test__/follow-scene`, { data: { detections } });
-  const select = follow.getByRole("combobox");
-  await expect(select.getByRole("option", { name: "Select directly: aerial person 7" })).toHaveCount(1);
-  await select.selectOption({ label: "Select directly: aerial person 7" });
+  const person = follow.getByRole("button", { name: "Person 7 · 95%" });
+  await expect(person).toHaveCount(1);
+  await person.click();
   await follow.getByRole("button", { name: "Start autonomous follow" }).click();
   await expect.poll(async () => (await request.get(`${backend}/api/drone/manual/status`)).json())
     .toMatchObject({ control_mode: "autonomous", follow: { state: "following", target_id: 7 } });
@@ -160,11 +160,21 @@ test("autonomous follow commands the emulator, stops on loss, and preserves sepa
   await follow.getByRole("button", { name: "Start autonomous follow" }).click();
   await expect(follow.getByRole("status")).toContainText("Following aerial person 7");
   await request.post(`${backend}/__test__/follow-scene`, { data: { detections: [] } });
-  await expect(follow.getByRole("status")).toContainText("Target lost");
+  // The lock survives a short loss: the drone hovers, and the same person returning resumes follow.
+  await expect(follow.getByRole("status")).toContainText("Hovering");
+  await expect.poll(async () => (await request.get(`${backend}/api/drone/manual/status`)).json())
+    .toMatchObject({ control_mode: "autonomous", follow: { state: "following" }, axes: { yaw: 0, forward_back: 0 } });
   await request.post(`${backend}/__test__/follow-scene`, { data: { detections } });
-  await expect(select.getByRole("option", { name: "Select directly: aerial person 7" })).toHaveCount(1);
+  await expect(follow.getByRole("status")).toContainText("found again");
+  await expect.poll(async () => (await (await request.get(`${backend}/api/drone/manual/status`)).json()).axes.yaw).toBeGreaterThan(0);
+  // Lost for longer than the grace period: the lock is released and a returning person is not re-locked.
+  await request.post(`${backend}/__test__/follow-scene`, { data: { detections: [] } });
   await expect.poll(async () => (await request.get(`${backend}/api/drone/manual/status`)).json())
     .toMatchObject({ control_mode: "manual", follow: { state: "stopped" }, axes: { yaw: 0, forward_back: 0 } });
+  await request.post(`${backend}/__test__/follow-scene`, { data: { detections } });
+  await expect(person).toHaveCount(1);
+  await expect.poll(async () => (await request.get(`${backend}/api/drone/manual/status`)).json())
+    .toMatchObject({ control_mode: "manual", follow: { state: "stopped" } });
   const right = panel.getByRole("button", { name: "Hold to move right", exact: true });
   await right.hover();
   await page.mouse.down();
@@ -179,9 +189,9 @@ test("leaving the page stops autonomous movement even while fresh target detecti
   await panel.getByRole("button", { name: "Take off", exact: true }).click();
   await request.post(`${backend}/__test__/follow-scene`, { data: { detections: [{ id: 7, bbox: [400, 300, 600, 500], conf: .95 }] } });
   const follow = panel.getByRole("region", { name: "Autonomous person follow" });
-  const select = follow.getByRole("combobox");
-  await expect(select.getByRole("option", { name: "Select directly: aerial person 7" })).toHaveCount(1);
-  await select.selectOption({ label: "Select directly: aerial person 7" });
+  const person = follow.getByRole("button", { name: "Person 7 · 95%" });
+  await expect(person).toHaveCount(1);
+  await person.click();
   await follow.getByRole("button", { name: "Start autonomous follow" }).click();
   await expect.poll(async () => (await (await request.get(`${backend}/api/drone/manual/status`)).json()).axes.forward_back).toBeGreaterThan(0);
   await page.close();

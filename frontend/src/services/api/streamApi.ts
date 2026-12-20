@@ -1,10 +1,11 @@
 import { VIDEO_TESTING } from "@/constants/tactical";
-import { CHANNEL_REPLAY_PATH, PRIMARY_CAMERA_PATH } from "@/constants/network";
+import { AERIAL_MODEL_PATH, CHANNEL_REPLAY_PATH, PRIMARY_CAMERA_PATH } from "@/constants/network";
 import { apiClient } from "./client";
 import {
   StreamSourceType,
   StreamSourceResponse,
   ModelsStatusResponse,
+  AerialModelResponse,
   TestConnectionPayload,
   TestConnectionResponse,
 } from "@/types";
@@ -50,6 +51,15 @@ export const streamApi = {
     const { data } = await apiClient.post<{ message: string; active_view: string }>(
       "/stream/view", {}, { params: { view, channel: view } }
     );
+    return data;
+  },
+
+  getAerialModel: async (): Promise<AerialModelResponse> => {
+    const { data } = await apiClient.get<AerialModelResponse>(AERIAL_MODEL_PATH);
+    return data;
+  },
+  setAerialModel: async (profile: string): Promise<AerialModelResponse> => {
+    const { data } = await apiClient.post<AerialModelResponse>(AERIAL_MODEL_PATH, { profile });
     return data;
   },
 

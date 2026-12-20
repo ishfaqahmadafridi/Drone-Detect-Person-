@@ -1,13 +1,16 @@
 import { apiClient } from "./client";
 import { DRONE_CONTROL_PATHS } from "@/constants/network";
 import { DRONE_MOVEMENT } from "@/constants/tactical";
-import type { DroneControlAxes, DroneControlStatus, DroneFollowTarget, DroneManualAction, DroneVideoStatus } from "@/types";
+import type { DroneControlAxes, DroneControlStatus, DroneFollowAvailability, DroneFollowTarget, DroneManualAction, DroneVideoStatus } from "@/types";
 
 const controlRequest = { timeout: DRONE_MOVEMENT.controlTimeoutMs };
 
 export const droneControlApi = {
   async followTargets(signal?: AbortSignal) {
     return (await apiClient.get<DroneFollowTarget[]>(DRONE_CONTROL_PATHS.followTargets, { signal })).data;
+  },
+  async followAvailability(signal?: AbortSignal) {
+    return (await apiClient.get<DroneFollowAvailability>(DRONE_CONTROL_PATHS.followAvailability, { signal })).data;
   },
   async follow(sessionId: string, sequence: number, target: DroneFollowTarget | null) {
     return (await apiClient.post<DroneControlStatus>(DRONE_CONTROL_PATHS.follow, {

@@ -41,10 +41,17 @@ class DroneFollowTarget(BaseModel):
     target_key: str
     track_id: int
     confidence: float
+    followable: bool = True  # False: listed for the operator but too uncertain to steer the aircraft.
     reid_target_key: Optional[str] = None
     reid_track_key: Optional[str] = None
     ground_track_id: Optional[int] = None
     similarity: Optional[float] = None
+
+
+class DroneFollowAvailability(BaseModel):
+    """Why the follow list is empty, so the operator is told the real reason."""
+    available: bool
+    reason: Optional[Literal["source_not_live", "no_fresh_frames"]] = None
 
 
 class DroneFollowStatus(BaseModel):

@@ -10,6 +10,7 @@ import { DroneFlightActions } from "./DroneFlightActions";
 import { DroneCameraControl } from "./DroneCameraControl";
 import { DronePad } from "./DronePad";
 import { DroneFollowPanel } from "./DroneFollowPanel";
+import { AerialModelSwitch } from "./AerialModelSwitch";
 
 export function DroneMovementPanel() {
   const control = useDroneMovement();
@@ -25,8 +26,10 @@ export function DroneMovementPanel() {
       {connected && <DroneEmergencyButton pending={control.emergencyPending} onConfirm={control.confirmEmergencyStop} />}
       <DroneFlightActions status={status} pending={pending || control.videoPending} ownsControl={ownsControl}
         onConnect={confirmed => void control.connect(confirmed)} onAction={action => void control.action(action)} />
-      <DroneFollowPanel status={status} pending={pending || control.videoPending || control.emergencyPending}
-        ownsControl={ownsControl} onFollow={target => void control.setFollow(target)} />
+      {status?.mode === "tello" && (
+        <DroneCameraControl video={control.video} videoError={control.videoError} videoPending={control.videoPending}
+          disabled={pending || !ownsControl || status.flight_state !== "landed"} onStart={() => void control.startCamera()} />
+      )}
       <h3 className={DRONE_MOVEMENT.sectionLabelClass}>Manual movement · immediate takeover</h3>
       <div className={DRONE_MOVEMENT.padsClass}>
         {DRONE_PADS.map(pad => (
@@ -35,10 +38,9 @@ export function DroneMovementPanel() {
         ))}
       </div>
       <p className={DRONE_MOVEMENT.mutedClass}>{DRONE_MOVEMENT.hint} Power {DRONE_MOVEMENT.defaultPower}%.</p>
-      {status?.mode === "tello" && (
-        <DroneCameraControl video={control.video} videoError={control.videoError} videoPending={control.videoPending}
-          disabled={pending || !ownsControl || status.flight_state !== "landed"} onStart={() => void control.startCamera()} />
-      )}
+      <AerialModelSwitch following={status?.control_mode === "autonomous"} />
+      <DroneFollowPanel status={status} pending={pending || control.videoPending || control.emergencyPending}
+        ownsControl={ownsControl} onFollow={target => void control.setFollow(target)} />
       {control.error && <p role="alert" className={DRONE_MOVEMENT.errorClass}>{control.error}</p>}
     </section>
   );
