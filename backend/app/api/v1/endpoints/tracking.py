@@ -5,13 +5,13 @@ Supports AUTO detection (continuous surveillance) and MANUAL target acquisition 
 
 from fastapi import Depends, APIRouter
 from app.services.streaming.channels import get_stream_session
-from app.schemas.config import TrackingModeRequest, TargetSelectRequest
+from app.schemas.config import TrackingModeRequest, TargetSelectRequest, TrackingStatusResponse
 from app.schemas.selection import SelectionCommitRequest, SelectionCancelRequest
 
 router = APIRouter(prefix="/tracking", tags=["Targeting & Detection Mode"])
 
 
-@router.get("/status")
+@router.get("/status", response_model=TrackingStatusResponse)
 def get_tracking_status(stream_service=Depends(get_stream_session)):
     """
     Returns active targeting mode and currently designated target IDs.

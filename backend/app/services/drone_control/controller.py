@@ -4,10 +4,13 @@ import threading
 import time
 from fastapi import HTTPException
 from app.core.config import TelloControlConfig
-from app.core.constants import TELLO_CMD_STREAM_ON, TELLO_CMD_TAKEOFF
+from app.core.constants import (
+    FOLLOW_GIVE_UP_REASON, FOLLOW_LOST_REASON, FOLLOW_RESUMED_REASON, FOLLOW_SLOW_FRAMES_REASON, FOLLOW_SOURCE_REASON,
+    TELLO_CMD_SET_BITRATE, TELLO_CMD_SET_FPS, TELLO_CMD_STREAM_ON, TELLO_CMD_TAKEOFF,
+)
 from app.schemas.drone import DroneControlAxes, DroneControlStatus, DroneFollowStatus
 from app.services.drone_control.follow import follow_target_store
-from app.services.tracking.follow_geometry import FollowMotionController
+from app.services.tracking.follow_geometry import FollowMotionController, limit_altitude
 from app.services.drone_control.transport import SimulatedTransport, TelloTransport
 
 
@@ -33,6 +36,8 @@ class DroneMovementController:
         self.follow = DroneFollowStatus()
         self.follow_key = None
         self.follow_validator = None
+        self.follow_lost_at = None
+        self._check_failed = False
 
     def _require_owner(self, session_id):
         if not self.connected or self.owner != session_id:
@@ -49,8 +54,7 @@ class DroneMovementController:
                     self.owner, self.sequence = session_id, -1
                     self._stop_follow("Control ownership changed.")
                     self.axes = DroneControlAxes()
-                    self.updated = self.clock()
-                    self._expiry_sent = False
+                    self._renew_lease()
                 if confirmed_landed and self.flight_state == "unknown":
                     self.flight_state, self.error = "landed", ""
                     self._emergency_inhibit.clear()
@@ -66,9 +70,8 @@ class DroneMovementController:
             self._stop_follow("Manual control selected.")
             self._emergency_inhibit.clear()
             self.connected, self.error = True, ""
-            self.updated = self.clock()
             self.axes = DroneControlAxes()
-            self._expiry_sent = False
+            self._renew_lease()
             self._stop.clear()
             if self._thread is None or not self._thread.is_alive():
                 self._thread = threading.Thread(target=self._run, name="drone-rc", daemon=True)
@@ -84,11 +87,22 @@ class DroneMovementController:
                 raise HTTPException(409, "Start the camera while the drone is on the ground.")
             try:
                 self.transport.command(TELLO_CMD_STREAM_ON)
-                self.updated = self.clock()
-                self._expiry_sent = False
+                self._renew_lease()
             except Exception as exc:
                 # A camera failure does not establish any change in flight state.
                 raise HTTPException(503, f"Tello camera start failed: {exc}") from exc
+            self._tune_video()
+
+    def _tune_video(self):
+        """Best-effort SDK 2.0 tuning; older firmware may reject it and keep its defaults."""
+        for command, value in ((TELLO_CMD_SET_FPS, self.config.video_fps),
+                               (TELLO_CMD_SET_BITRATE, self.config.video_bitrate)):
+            if not value:
+                continue
+            try:
+                self.transport.command(f"{command} {value}")
+            except Exception as exc:
+                logging.warning("Tello %s %s not applied: %s", command, value, exc)
 
     def input(self, request):
         with self.lock:
@@ -107,23 +121,24 @@ class DroneMovementController:
                 self._stop_follow("Manual control selected.")
             if self.follow.state != "following":
                 self.axes = request.axes.model_copy()
-            self.updated = self.clock()
-            self._expiry_sent = False
+            self._renew_lease()
             # Forward accepted input now; periodic ticks only repeat the latest axes.
-            try:
-                self.tick()
-            except Exception as exc:
-                self._fail(exc)
-                raise HTTPException(503, f"Tello movement send failed: {exc}") from exc
+            self._guarded(self.tick, lambda exc: f"Tello movement send failed: {exc}")
             return self.status()
 
     def _stop_follow(self, reason, stopped=False):
+        if self.follow.state == "following":
+            # A safety stop must be visible in the log; an operator choosing manual control is routine.
+            (logging.warning if stopped else logging.info)("Autonomous follow ended: %s", reason)
         self.follow_motion.reset()
         target_id = self.follow.target_id if stopped else None
         self.follow = DroneFollowStatus(state="stopped" if stopped else "off", target_id=target_id, reason=reason)
         self.follow_key = None
         self.follow_validator = None
+        self.follow_lost_at = None
+        self._check_failed = False
         self.axes = DroneControlAxes()
+        self.follow_store.set_steering(False)
 
     def set_follow(self, request, validate_target=None):
         with self.lock:
@@ -133,11 +148,7 @@ class DroneMovementController:
             # Consume this sequence even if arming fails; older movement must not be replayed.
             self.sequence = request.sequence
             self._stop_follow("Manual control selected.")
-            try:
-                self.transport.send_rc(self.axes)
-            except Exception as exc:
-                self._fail(exc)
-                raise HTTPException(503, f"Could not stop drone movement: {exc}") from exc
+            self._guarded(lambda: self.transport.send_rc(self.axes), lambda exc: f"Could not stop drone movement: {exc}")
             if request.target_key:
                 if self._emergency_inhibit.is_set():
                     raise HTTPException(409, "Recover from emergency stop before starting follow.")
@@ -151,14 +162,29 @@ class DroneMovementController:
                 self.follow_key = request.target_key
                 self.follow_validator = validate_target
                 self.follow = DroneFollowStatus(state="following", target_id=target[0], reason="Following the confirmed aerial target.")
-            self.updated = self.clock()
-            self._expiry_sent = False
-            try:
-                self.tick()
-            except Exception as exc:
-                self._fail(exc)
-                raise HTTPException(503, f"Autonomous control send failed: {exc}") from exc
+                self.follow_store.set_steering(True)
+            self._renew_lease()
+            self._guarded(self.tick, lambda exc: f"Autonomous control send failed: {exc}")
             return self.status()
+
+    def _send_flight_action(self, action):
+        self.transport.send_rc(self.axes)
+        if action != "hover":
+            self.transport.command(action)
+            self.flight_state = "airborne" if action == "takeoff" else "landed"
+
+    def _renew_lease(self):
+        """Operator activity restarts the movement lease and re-arms the expiry notice."""
+        self.updated = self.clock()
+        self._expiry_sent = False
+
+    def _guarded(self, step, failure_detail):
+        """Run a transport-touching step; any failure latches the fault state and surfaces as a 503."""
+        try:
+            return step()
+        except Exception as exc:
+            self._fail(exc)
+            raise HTTPException(503, failure_detail(exc)) from exc
 
     def _expired(self):
         return self.updated is None or self.clock() >= self.updated + self.config.input_timeout
@@ -169,12 +195,7 @@ class DroneMovementController:
                 return
             expired = self._expired()
             if self.follow.state == "following":
-                target = self.follow_store.resolve(self.follow_key, self.config.mode)
-                if target is not None and self.follow_validator is not None:
-                    try:
-                        self.follow_validator(target[0])
-                    except HTTPException:
-                        target = None
+                target = self._follow_target()
                 telemetry = self.transport.telemetry()
                 if self._emergency_inhibit.is_set():
                     self._stop_follow("Emergency stop requested.", stopped=True)
@@ -182,19 +203,69 @@ class DroneMovementController:
                     self._stop_follow("Operator connection expired. Restart follow explicitly.", stopped=True)
                 elif self.flight_state != "airborne":
                     self._stop_follow("Aircraft is not airborne.", stopped=True)
+                elif self._grounded(telemetry):
+                    self._stop_follow("Aircraft reports it is on the ground. Take off manually, then start follow.", stopped=True)
                 elif telemetry and telemetry.fresh and telemetry.battery_percent is not None and telemetry.battery_percent < self.config.min_takeoff_battery:
                     self._stop_follow("Low battery. Take manual control and land.", stopped=True)
                 elif target is None:
-                    self._stop_follow("Target lost, camera changed, or detections are stale. Select again to resume.", stopped=True)
+                    self._hold_for_lost_target()
                 else:
-                    _, bbox, width, height, captured_at = target
-                    self.axes = self.follow_motion.update(bbox, width, height, captured_at, self.clock())
+                    self._steer(target, telemetry)
             if expired and self._expiry_sent:
                 return  # Do not indefinitely suppress the aircraft's own link-loss behavior.
             if self._emergency_inhibit.is_set():
                 self.axes = DroneControlAxes()
             self.transport.send_rc(DroneControlAxes() if expired else self.axes)
             self._expiry_sent = expired
+
+    def _follow_target(self):
+        """The locked person if steerable now, else None. A failing check ends steering only, never the link."""
+        target = self.follow_store.resolve(self.follow_key, self.config.mode, holding=True)
+        if target is not None and self.follow_validator is not None:
+            try:
+                self.follow_validator(target[0])
+                self._check_failed = False
+            except Exception as exc:
+                if not self._check_failed:  # Log the change once, not on every tick.
+                    logging.warning("Follow target check failed: %s", exc)
+                self._check_failed = True
+                return None
+        return target
+
+    def _steer(self, target, telemetry):
+        _, bbox, width, height, captured_at = target
+        if self.follow_lost_at is not None:
+            self.follow_lost_at = None
+            self.follow = self.follow.model_copy(update={"reason": FOLLOW_RESUMED_REASON})
+            self.follow_store.set_steering(True)
+        axes = self.follow_motion.update(bbox, width, height, captured_at, self.clock())
+        fresh = getattr(telemetry, "fresh", False)
+        self.axes = limit_altitude(axes, getattr(telemetry, "height_cm", None) if fresh else None, self.follow_store.config)
+
+    def _lost_reason(self):
+        """Say why steering stopped, so slow video is not mistaken for a person who walked away."""
+        reason = self.follow_store.availability(self.config.mode).reason
+        return {"no_fresh_frames": FOLLOW_SLOW_FRAMES_REASON, "source_not_live": FOLLOW_SOURCE_REASON}.get(reason, FOLLOW_LOST_REASON)
+
+    def _hold_for_lost_target(self):
+        """Hover and keep the lock for the grace period; the same person resuming picks follow back up."""
+        now = self.clock()
+        if self.follow_lost_at is None:
+            self.follow_lost_at = now
+            self.follow = self.follow.model_copy(update={"reason": self._lost_reason()})
+            self.follow_motion.reset()
+            self.follow_store.set_steering(False)  # Nothing to steer, so ReID may use the GPU.
+        if now - self.follow_lost_at >= self.follow_store.config.loss_grace:
+            self._stop_follow(FOLLOW_GIVE_UP_REASON, stopped=True)
+        else:
+            self.axes = DroneControlAxes()
+
+    def _grounded(self, telemetry):
+        """Fresh telemetry that reads ground height contradicts the commanded flight state."""
+        if not getattr(telemetry, "fresh", False):
+            return False
+        height = getattr(telemetry, "height_cm", None)
+        return height is not None and height <= self.config.follow_grounded_height_cm
 
     def _run(self):
         while not self._stop.wait(self.config.send_interval):
@@ -230,21 +301,11 @@ class DroneMovementController:
             self._stop_follow("Manual flight action selected.")
             self.axes = DroneControlAxes()
             self.updated = None
-            try:
-                self.transport.send_rc(self.axes)
-                if action != "hover":
-                    self.transport.command(action)
-                    self.flight_state = "airborne" if action == "takeoff" else "landed"
-            except Exception as exc:
-                self._fail(exc)
-                raise HTTPException(
-                    503,
-                    f"{exc}. Aircraft state is unknown; movement is disabled. "
-                    "Confirm the aircraft is safely on the ground before recovery. "
-                    "Do not retry flight commands blindly.",
-                ) from exc
-            self.updated = self.clock()
-            self._expiry_sent = False
+            self._guarded(lambda: self._send_flight_action(action), lambda exc: (
+                f"{exc}. Aircraft state is unknown; movement is disabled. "
+                "Confirm the aircraft is safely on the ground before recovery. "
+                "Do not retry flight commands blindly."))
+            self._renew_lease()
             return self.status()
 
     def emergency(self, session_id):

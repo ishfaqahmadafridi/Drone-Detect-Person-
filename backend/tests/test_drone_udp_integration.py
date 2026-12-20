@@ -1,7 +1,6 @@
 """Exercise FastAPI -> controller -> real UDP socket -> loopback Tello peer."""
 from dataclasses import replace
 from uuid import uuid4
-import socket
 import threading
 import time
 
@@ -11,6 +10,7 @@ from fastapi.testclient import TestClient
 from app.core.config import TelloControlConfig
 from app.services.drone_control.controller import DroneMovementController
 from tests.support.tello_emulator import TelloEmulator
+from tests.support.udp_helpers import send_state, wait_for
 
 
 @pytest.fixture
@@ -29,15 +29,6 @@ def sdk_api(monkeypatch):
     yield client, peer, {"session_id": str(uuid4())}
     controller.close()
     peer.close()
-
-
-def wait_for(predicate):
-    deadline = time.monotonic() + 2
-    while time.monotonic() < deadline:
-        if predicate():
-            return
-        time.sleep(0.01)
-    raise AssertionError("Expected UDP observation did not arrive")
 
 
 def test_full_connection_movement_release_land_disconnect(sdk_api):
@@ -159,16 +150,14 @@ def test_camera_start_uses_sdk_without_flight_commands(sdk_api, monkeypatch):
     assert response.status_code == 200
     assert response.json()["requested"] and not response.json()["receiving"]
     assert "streamon" in peer.snapshot()
+    assert "setfps middle" in peer.snapshot()
     assert "takeoff" not in peer.snapshot() and "land" not in peer.snapshot()
+    peer.reject = "setfps middle"
+    assert client.post("/api/drone/manual/video", json=session).status_code == 200
     peer.reject = "streamon"
     assert client.post("/api/drone/manual/video", json=session).status_code == 503
     status = client.get("/api/drone/manual/status").json()
     assert status["connected"] and status["flight_state"] == "landed"
-
-
-def send_state(controller, text):
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
-        sock.sendto(text.encode("ascii"), ("127.0.0.1", controller.transport.state.port))
 
 
 def test_slow_takeoff_ack_uses_flight_timeout_not_command_timeout(sdk_api):

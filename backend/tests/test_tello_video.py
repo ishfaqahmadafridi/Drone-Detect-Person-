@@ -1,7 +1,10 @@
 """Camera orchestration uses mocked capture and control; no aircraft traffic."""
+import os
 import time
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
+
+import pytest
 
 from app.core.config import TELLO_VIDEO_URL, TELLO_VIDEO_TIMEOUT_MS
 from app.services.drone_control.video import start_video, video_status
@@ -32,3 +35,40 @@ def test_udp_capture_has_bounded_open_and_read_and_is_not_a_file():
         capture.cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, TELLO_VIDEO_TIMEOUT_MS,
         capture.cv2.CAP_PROP_READ_TIMEOUT_MSEC, TELLO_VIDEO_TIMEOUT_MS,
     ])
+
+
+def test_video_url_asks_for_a_large_udp_receive_buffer():
+    from app.core.config import TELLO_VIDEO_SOCKET_BUFFER_BYTES
+    assert TELLO_VIDEO_SOCKET_BUFFER_BYTES >= 1024 * 1024
+    assert f"buffer_size={TELLO_VIDEO_SOCKET_BUFFER_BYTES}" in TELLO_VIDEO_URL
+    assert "overrun_nonfatal=1" in TELLO_VIDEO_URL and "timeout=" in TELLO_VIDEO_URL
+
+
+@pytest.mark.parametrize("original", [None, "custom;existing"])
+def test_udp_capture_uses_low_latency_flags_only_while_opening(original, monkeypatch):
+    key = "OPENCV_FFMPEG_CAPTURE_OPTIONS"
+    monkeypatch.delenv(key, raising=False) if original is None else monkeypatch.setenv(key, original)
+    seen = {}
+
+    def open_stream(*args):
+        seen["options"] = os.environ.get(key)
+        return Mock()
+
+    with patch.object(capture.cv2, "VideoCapture", side_effect=open_stream):
+        capture.open_capture(TELLO_VIDEO_URL, "udp")
+    assert "fflags;nobuffer" in seen["options"] and "flags;low_delay" in seen["options"]
+    assert os.environ.get(key) == original  # Other captures (RTSP, files) are unaffected.
+
+
+def test_udp_capture_flags_can_be_disabled(monkeypatch):
+    monkeypatch.setattr(capture, "TELLO_VIDEO_FFMPEG_OPTIONS", "")
+    monkeypatch.setenv("OPENCV_FFMPEG_CAPTURE_OPTIONS", "original")
+    seen = []
+
+    def open_stream(*args):
+        seen.append(os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"])
+        return Mock()
+
+    with patch.object(capture.cv2, "VideoCapture", side_effect=open_stream):
+        capture.open_capture(TELLO_VIDEO_URL, "udp")
+    assert seen == ["original"]

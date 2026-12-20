@@ -129,7 +129,11 @@ class TelloTransport:
         return self.socket
 
     def _send(self, sock, text):
-        sock.send(text.encode("ascii"))
+        try:
+            sock.send(text.encode("ascii"))
+        except OSError as exc:
+            # A bare socket error such as WinError 10022 says nothing about the cause or the fix.
+            raise ConnectionError(f"Could not send {text.split()[0]} to the Tello: {exc}; {_LINK_HINT}") from exc
         self._last_send = self._clock()
 
     def _respect_command_gap(self):

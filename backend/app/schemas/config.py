@@ -37,3 +37,40 @@ class TargetSelectRequest(BaseModel):
     x: Optional[float] = Field(None, ge=0.0, le=1.0, description="Normalized X click coordinate [0.0 - 1.0]")
     y: Optional[float] = Field(None, ge=0.0, le=1.0, description="Normalized Y click coordinate [0.0 - 1.0]")
     target_id: Optional[int] = Field(None, description="Specific target ID to toggle directly")
+
+
+class AerialModelOption(BaseModel):
+    id: str
+    label: str
+    filename: str
+
+class AerialModelResponse(BaseModel):
+    active: str
+    options: List[AerialModelOption]
+    message: Optional[str] = None
+
+class TrackingStatusResponse(BaseModel):
+    mode: str
+    selected_ids: List[int] = Field(default_factory=list)
+
+class ViewSwitchResponse(BaseModel):
+    message: str
+    active_view: str
+
+class CameraSelectResponse(BaseModel):
+    active_view: str
+    source_type: Optional[str] = None
+    camera_id: str
+
+class StatusMessageResponse(BaseModel):
+    status: str
+    message: str
+
+class AerialModelRequest(BaseModel):
+    profile: str = Field(..., description="Aerial detection profile id, e.g. general or visdrone")
+
+class HealthResponse(BaseModel):
+    status: str
+    service: str
+    timestamp: str
+    contract_version: int

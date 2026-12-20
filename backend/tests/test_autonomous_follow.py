@@ -8,15 +8,14 @@ import pytest
 from fastapi import HTTPException
 
 from app.core.config import FollowControlConfig, TelloControlConfig
-from app.schemas.drone import DroneControlAxes, DroneControlInput, DroneFollowRequest
+from app.schemas.drone import DroneControlAxes, DroneControlInput, DroneFollowRequest, DroneTelemetry
 from app.services.drone_control.controller import DroneMovementController
 from app.services.drone_control.follow import FollowTargetStore
 
 
-@pytest.fixture
-def follow():
+def build_follow(loss_grace):
     now = [100.0]
-    store = FollowTargetStore(clock=lambda: now[0])
+    store = FollowTargetStore(replace(FollowControlConfig(), loss_grace=loss_grace), clock=lambda: now[0])
     transport = Mock()
     transport.telemetry.return_value = None
     control = DroneMovementController(replace(TelloControlConfig(), mode="simulation"), transport,
@@ -26,6 +25,17 @@ def follow():
     control.connect(owner)
     yield SimpleNamespace(control=control, store=store, transport=transport, owner=owner, now=now)
     control.close()
+
+
+@pytest.fixture
+def follow():
+    """Strict: the first loss stops follow, so each loss rule is tested on its own."""
+    yield from build_follow(loss_grace=0.0)
+
+
+@pytest.fixture
+def graceful():
+    yield from build_follow(loss_grace=5.0)
 
 
 def publish(f, bbox=(400, 300, 600, 500), source="synthetic", ids=(7,), identity="camera-1", confidence=.95):
@@ -49,14 +59,18 @@ def heartbeat(f, sequence=2, **axes):
     ((750, 300, 950, 500), "yaw", 1), ((50, 300, 250, 500), "yaw", -1),
     ((400, 300, 600, 500), "forward_back", 1), ((400, 100, 600, 800), "forward_back", -1),
 ])
-def test_bounded_direction_and_no_altitude_or_strafe(follow, bbox, axis, sign):
+def test_bounded_direction_and_no_altitude_without_a_height_reading(follow, bbox, axis, sign):
     f = follow
     publish(f, bbox)
     status = arm(f)
     assert status.control_mode == "autonomous"
     assert getattr(status.axes, axis) * sign > 0
     assert max(abs(v) for v in status.axes.model_dump().values()) <= f.store.config.max_speed
-    assert status.axes.left_right == status.axes.up_down == 0
+    assert status.axes.up_down == 0  # No fresh height reading, so altitude is never changed.
+    if axis == "yaw":
+        assert status.axes.left_right * sign > 0  # Slide toward the person as well as turning.
+    else:
+        assert status.axes.left_right == 0
     if axis == "yaw":
         assert status.axes.forward_back > 0  # Follow through the turn instead of pausing.
 
@@ -223,3 +237,198 @@ def test_follow_api_and_reid_candidate_validation(follow, monkeypatch):
     body["sequence"] = 3
     assert client.post("/api/drone/manual/follow", json=body).status_code == 409
     assert client.post("/api/drone/manual/follow", json={"session_id": str(f.owner), "sequence": 4}).json()["control_mode"] == "manual"
+
+
+def test_weak_person_is_listed_but_cannot_start_follow(follow):
+    f = follow
+    publish(f, confidence=.4)  # above the list threshold, below the steering threshold
+    option = f.store.options(f.control.config.mode)[0]
+    assert option.followable is False
+    f.control.action(f.owner, "takeoff")
+    with pytest.raises(HTTPException) as refused:
+        f.control.set_follow(DroneFollowRequest(session_id=f.owner, sequence=1, target_key=option.target_key))
+    assert refused.value.status_code == 409
+
+
+def test_locked_target_survives_a_dip_but_not_a_loss_of_confidence(follow):
+    f = follow
+    publish(f)
+    arm(f)
+    publish(f, confidence=.4)  # between the hold and steering thresholds: keep following
+    assert heartbeat(f, 3).follow.state == "following"
+    publish(f, confidence=.3)  # below the hold threshold: lost, latched
+    assert heartbeat(f, 4).follow.state == "stopped"
+
+
+def test_confidence_thresholds_must_be_ordered():
+    with pytest.raises(ValueError):
+        FollowControlConfig(list_min_confidence=.6)  # list threshold above the steering threshold
+    with pytest.raises(ValueError):
+        FollowControlConfig(hold_min_confidence=.6)  # hold threshold above the steering threshold
+
+
+
+def test_availability_explains_why_nobody_can_be_followed(follow):
+    f = follow
+    assert f.store.availability("tello").reason == "no_fresh_frames"
+    publish(f, source="file")
+    assert f.store.availability("tello").reason == "source_not_live"  # recorded video never steers a real drone
+    assert f.store.availability("simulation").available
+    publish(f, source="tello")
+    assert f.store.availability("tello").available
+    f.now[0] += 5
+    assert f.store.availability("tello").reason == "no_fresh_frames"
+
+
+def test_failing_target_check_stops_follow_without_dropping_the_drone(follow):
+    publish(follow)
+    broken = []
+
+    def validate(_track_id):
+        if broken:
+            raise RuntimeError("reid unavailable")
+
+    follow.control.action(follow.owner, "takeoff")
+    key = follow.store.options(follow.control.config.mode)[0].target_key
+    follow.control.set_follow(DroneFollowRequest(session_id=follow.owner, sequence=1, target_key=key), validate)
+    assert follow.control.follow.state == "following"
+    broken.append(True)
+    follow.control.tick()
+    assert follow.control.follow.state == "stopped"
+    assert follow.control.connected and follow.control.flight_state == "airborne"
+
+
+def test_ground_height_telemetry_stops_follow_but_flight_state_is_untouched(follow):
+    publish(follow)
+    arm(follow)
+    follow.transport.telemetry.return_value = SimpleNamespace(fresh=True, battery_percent=80, height_cm=120)
+    follow.control.tick()
+    assert follow.control.follow.state == "following"
+    follow.transport.telemetry.return_value = SimpleNamespace(fresh=True, battery_percent=80, height_cm=0)
+    follow.control.tick()
+    assert follow.control.follow.state == "stopped"
+    assert "ground" in follow.control.follow.reason
+    assert follow.control.flight_state == "airborne"
+    assert not any(follow.control.axes.model_dump().values())
+
+
+def test_stale_or_missing_height_never_stops_follow(follow):
+    publish(follow)
+    arm(follow)
+    follow.transport.telemetry.return_value = SimpleNamespace(fresh=False, battery_percent=80, height_cm=0)
+    follow.control.tick()
+    follow.transport.telemetry.return_value = SimpleNamespace(fresh=True, battery_percent=80, height_cm=None)
+    follow.control.tick()
+    assert follow.control.follow.state == "following"
+
+
+def test_reid_yields_the_gpu_only_while_follow_is_steering(follow):
+    publish(follow)
+    assert not follow.store.steering
+    arm(follow)
+    assert follow.store.steering
+    heartbeat(follow, sequence=2, yaw=40)  # the operator moves: manual takes over
+    assert not follow.store.steering
+    key = follow.store.options(follow.control.config.mode)[0].target_key
+    follow.control.set_follow(DroneFollowRequest(session_id=follow.owner, sequence=3, target_key=key))
+    assert follow.store.steering
+    follow.control.emergency(follow.owner)
+    assert not follow.store.steering
+
+
+def test_automatic_follow_stop_is_logged_with_its_reason(follow, caplog):
+    publish(follow)
+    arm(follow)
+    follow.now[0] += 5  # detections are now too old to steer from
+    with caplog.at_level("WARNING"):
+        follow.control.tick()
+    assert follow.control.follow.state == "stopped"
+    assert any("Autonomous follow ended" in record.getMessage() for record in caplog.records)
+
+
+def wait(f, seconds, first_sequence):
+    """Let time pass in operator-heartbeat sized steps, so only the target (not the control lease) times out."""
+    step, status = .3, None
+    for index in range(int(seconds / step) + 2):
+        f.now[0] += step
+        status = heartbeat(f, first_sequence + index)
+    return status
+
+
+def test_lost_target_hovers_and_the_same_person_resumes_the_lock(graceful):
+    f = graceful
+    publish(f, (750, 300, 950, 500))
+    arm(f)
+    f.now[0] += .3
+    publish(f, ids=())  # The person leaves view.
+    status = heartbeat(f)
+    assert status.control_mode == "autonomous" and status.follow.state == "following"
+    assert not any(status.axes.model_dump().values())
+    assert "Hovering" in status.follow.reason
+    assert f.store.steering is False  # ReID may use the GPU while nothing is steered.
+    f.now[0] += .3
+    publish(f, (750, 300, 950, 500))  # Same tracker id returns.
+    status = heartbeat(f, 3)
+    assert status.follow.state == "following" and status.axes.yaw > 0
+    assert "found again" in status.follow.reason and f.store.steering is True
+
+
+def test_lock_is_released_after_the_grace_period(graceful):
+    f = graceful
+    publish(f)
+    arm(f)
+    publish(f, ids=())
+    assert heartbeat(f).follow.state == "following"
+    status = wait(f, f.store.config.loss_grace, 3)
+    assert status.control_mode == "manual" and status.follow.state == "stopped"
+    publish(f)  # Even the same id cannot silently re-lock once released.
+    assert heartbeat(f, 100).follow.state == "stopped"
+
+
+@pytest.mark.parametrize("event", ["identity", "reset"])
+def test_grace_never_resumes_on_a_new_source_or_tracker_restart(graceful, event):
+    f = graceful
+    publish(f)
+    arm(f)
+    f.now[0] += .3
+    if event == "identity":
+        publish(f, identity="camera-2")
+    else:
+        f.store.reset()
+        publish(f)
+    status = heartbeat(f)
+    assert status.follow.state == "following" and not any(status.axes.model_dump().values())
+    assert wait(f, f.store.config.loss_grace, 3).follow.state == "stopped"
+
+
+def test_failing_target_check_is_logged_once_while_hovering(graceful, caplog):
+    f = graceful
+    publish(f)
+    arm(f)
+    f.control.follow_validator = Mock(side_effect=RuntimeError("reid unavailable"))
+    for _ in range(5):
+        f.control.tick()
+    assert [r.getMessage() for r in caplog.records].count("Follow target check failed: reid unavailable") == 1
+    assert f.control.follow.state == "following"
+
+
+@pytest.mark.parametrize("fresh_frames,expected", [(True, "Target lost"), (False, "too slow or stale")])
+def test_hover_reason_tells_slow_video_from_a_lost_person(graceful, fresh_frames, expected):
+    f = graceful
+    publish(f)
+    arm(f)
+    if fresh_frames:
+        publish(f, ids=())  # A fresh frame, with the person gone.
+        status = heartbeat(f)
+    else:
+        status = wait(f, f.store.config.target_timeout + .3, 2)  # No new frame at all.
+    assert status.follow.state == "following" and expected in status.follow.reason
+
+
+@pytest.mark.parametrize("height,expected_sign", [(150, 1), (250, 0)])
+def test_person_above_centre_climbs_only_inside_the_height_band(follow, height, expected_sign):
+    f = follow
+    f.transport.telemetry.return_value = DroneTelemetry(fresh=True, age_s=0, height_cm=height, battery_percent=90)
+    publish(f, (400, 100, 600, 450))  # Person high in the frame, otherwise centred and at the right size.
+    status = arm(f)
+    assert (status.axes.up_down > 0) == bool(expected_sign) and status.axes.up_down >= 0

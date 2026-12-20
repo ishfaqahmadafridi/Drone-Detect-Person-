@@ -2,6 +2,7 @@
 Evidence Recorder: Cooldown-governed Snapshot Recording and CSV/JSON Audit Logging.
 """
 
+import logging
 import os
 import time
 import json
@@ -18,6 +19,8 @@ except ImportError:
 from app.core.constants import AlertLevel
 from app.schemas.evidence import EvidenceRecordCreate
 from app.db import evidence_repository
+
+logger = logging.getLogger(__name__)
 
 
 class EvidenceRecorder:
@@ -133,7 +136,7 @@ class EvidenceRecorder:
                 with open(self.log_file_json, mode='w', encoding='utf-8') as jf:
                     json.dump(self.alert_history[-100:], jf, indent=2)
             except Exception:
-                pass
+                logger.warning("Could not write the alert history JSON", exc_info=True)
 
         return snapshot_saved_path
 

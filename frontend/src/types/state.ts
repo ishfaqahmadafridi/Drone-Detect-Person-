@@ -26,6 +26,8 @@ export interface UIState {
   activeSourceTab: "synthetic" | "webcam" | "file" | "rtsp";
   sirenMuted: boolean;
   suspectPortraits: SuspectSnapshot[];
+  /** Last failed operator action (camera or view switch); empty when none. */
+  actionError: string;
 }
 
 export interface ParsedTimestamp {

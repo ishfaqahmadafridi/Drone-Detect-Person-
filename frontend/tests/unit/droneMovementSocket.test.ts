@@ -37,28 +37,58 @@ it("sends direction changes and release before earlier responses arrive", () => 
   socket.close();
 });
 
-it("stops sending and reports a missing response instead of growing a queue", () => {
+it("falls back to HTTP, without dropping control, when no response ever arrives", () => {
   const socket = new DroneMovementSocket();
-  socket.connect();
+  const lost = vi.fn();
+  socket.connect(lost);
   const wire = wires.at(-1)!;
   const error = vi.fn();
   socket.send("session", 1, axes, vi.fn(), error);
   vi.advanceTimersByTime(DRONE_MOVEMENT.requestTimeoutMs);
-  expect(error).toHaveBeenCalledOnce();
+  expect(lost).toHaveBeenCalledOnce();
+  expect(error).not.toHaveBeenCalled(); // not a rejection: the caller keeps ownership and uses HTTP
   expect(wire.close).toHaveBeenCalledOnce();
   expect(socket.send("session", 2, axes, vi.fn(), error)).toBe(false);
 });
 
-it("refuses buffered movement when the connection cannot keep up", () => {
+it("skips packets under backpressure instead of killing the link, and still detects a stalled socket", () => {
   const socket = new DroneMovementSocket();
-  socket.connect();
+  const lost = vi.fn();
+  socket.connect(lost);
   const wire = wires.at(-1)!;
   wire.bufferedAmount = DRONE_MOVEMENT.socketMaxBufferedBytes + 1;
   const error = vi.fn();
-  socket.send("session", 1, axes, vi.fn(), error);
+  expect(socket.send("session", 1, axes, vi.fn(), error)).toBe(true);
   expect(wire.send).not.toHaveBeenCalled();
+  expect(lost).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(DRONE_MOVEMENT.requestTimeoutMs); // the buffer never drained: dead socket
+  expect(lost).toHaveBeenCalledOnce();
+  expect(error).not.toHaveBeenCalled();
+});
+
+it("never queues more than the allowed unanswered packets, and recovers when replies arrive", () => {
+  const socket = new DroneMovementSocket();
+  const lost = vi.fn();
+  socket.connect(lost);
+  const wire = wires.at(-1)!;
+  for (let i = 1; i <= DRONE_MOVEMENT.socketMaxPendingInputs + 20; i++) socket.send("session", i, axes, vi.fn(), vi.fn());
+  expect(wire.send).toHaveBeenCalledTimes(DRONE_MOVEMENT.socketMaxPendingInputs);
+  expect(lost).not.toHaveBeenCalled();
+  wire.onmessage?.({ data: JSON.stringify({ sequence: 1, status: { connected: true } }) });
+  socket.send("session", 999, axes, vi.fn(), vi.fn());
+  expect(wire.send).toHaveBeenCalledTimes(DRONE_MOVEMENT.socketMaxPendingInputs + 1);
+});
+
+it("still reports a server rejection as an error", () => {
+  const socket = new DroneMovementSocket();
+  const lost = vi.fn();
+  socket.connect(lost);
+  const wire = wires.at(-1)!;
+  const error = vi.fn();
+  socket.send("session", 1, axes, vi.fn(), error);
+  wire.onmessage?.({ data: JSON.stringify({ error: "Not the control owner." }) });
   expect(error).toHaveBeenCalledOnce();
-  expect(wire.close).toHaveBeenCalledOnce();
+  expect(lost).not.toHaveBeenCalled();
 });
 
 it("ignores replies from a socket replaced during reconnect", () => {

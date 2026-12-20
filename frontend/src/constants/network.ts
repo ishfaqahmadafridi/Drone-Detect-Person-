@@ -15,6 +15,7 @@ export const NETWORK_CONFIG = {
 export const DRONE_CONTROL_PATHS = {
   follow: "/drone/manual/follow",
   followTargets: "/drone/manual/follow/targets",
+  followAvailability: "/drone/manual/follow/availability",
   video: "/drone/manual/video",
   status: "/drone/manual/status",
   connect: "/drone/manual/connect",
@@ -90,6 +91,7 @@ export const CHANNEL_POLL_INTERVAL_MS = 1500;
 export const CHANNEL_STATUS_PATH = "/stream/status";
 export const PRIMARY_CAMERA_PATH = "/stream/camera";
 export const CHANNEL_REPLAY_PATH = "/stream/replay";
+export const AERIAL_MODEL_PATH = "/stream/aerial-model";
 export const REID_API = {
   status: "/reid/status", retry: "/reid/retry", pollIntervalMs: 2000,
   confirm: "/reid/recording/confirm", release: "/reid/recording/release",

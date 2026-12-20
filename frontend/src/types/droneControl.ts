@@ -1,4 +1,7 @@
+import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import type { LucideIcon } from "lucide-react";
+import type { DroneMovementSocket } from "@/services/api/droneMovementSocket";
+import type { ReIDCandidate } from "./reid";
 
 export type DroneDirection = "left" | "right" | "forward" | "backward" | "up" | "down" | "rotateLeft" | "rotateRight";
 export type DroneManualAction = "takeoff" | "land" | "hover";
@@ -37,10 +40,20 @@ export interface DroneFollowStatus {
   reason: string;
 }
 
+/** Why "Start autonomous follow" is not available right now; null means it can be pressed. */
+export type FollowStartBlocker = "disconnected" | "busy" | "landed" | "no_target";
+
+export interface DroneFollowAvailability {
+  available: boolean;
+  reason?: "source_not_live" | "no_fresh_frames" | null;
+}
+
 export interface DroneFollowTarget {
   target_key: string;
   track_id: number;
   confidence: number;
+  /** False: listed for the operator, but too uncertain for the backend to steer the aircraft. */
+  followable?: boolean;
   reid_target_key?: string | null;
   reid_track_key?: string | null;
   ground_track_id?: number | null;
@@ -86,4 +99,41 @@ export interface DroneMovementSocketPending {
   sequence: number;
   onStatus: (status: DroneControlStatus) => void;
   onError: (error: Error) => void;
+}
+
+/** Mutable control state shared by the drone hooks; refs, so async replies always read the latest value. */
+export interface DroneControlRefs {
+  session: MutableRefObject<string>;
+  sequence: MutableRefObject<number>;
+  directions: MutableRefObject<Set<DroneDirection>>;
+  enabled: MutableRefObject<boolean>;
+  mounted: MutableRefObject<boolean>;
+  inFlight: MutableRefObject<Promise<void> | null>;
+  dirty: MutableRefObject<boolean>;
+  busy: MutableRefObject<boolean>;
+  focused: MutableRefObject<boolean>;
+  revision: MutableRefObject<number>;
+  owns: MutableRefObject<boolean>;
+  cameraBusy: MutableRefObject<boolean>;
+  emergencyBusy: MutableRefObject<boolean>;
+  movementSocket: MutableRefObject<DroneMovementSocket | null>;
+  followHeartbeat: MutableRefObject<boolean>;
+}
+
+/** Everything a drone sub-hook needs from the main control hook. */
+export interface DroneControlContext {
+  refs: DroneControlRefs;
+  setStatus: Dispatch<SetStateAction<DroneControlStatus | null>>;
+  setError: Dispatch<SetStateAction<string>>;
+  setPending: Dispatch<SetStateAction<boolean>>;
+  setHeld: Dispatch<SetStateAction<DroneDirection[]>>;
+  updateOwnership: (value: boolean) => void;
+  publish: () => void;
+  releaseAll: () => void;
+}
+
+/** A ReID match joined with its picture: one card the operator can lock onto. */
+export interface ReidFollowCard {
+  target: DroneFollowTarget;
+  candidate: ReIDCandidate;
 }

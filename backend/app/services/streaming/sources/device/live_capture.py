@@ -1,9 +1,12 @@
 """Drain live UDP video independently of inference, keeping one decoded frame."""
+import logging
 import threading
 import time
 
 from app.core.config import DEVICE_READ_RETRY_SECONDS, TELLO_VIDEO_TIMEOUT_MS
 from app.services.streaming.sources.device.capture import release_capture
+
+logger = logging.getLogger(__name__)
 
 
 class LatestLiveCapture:
@@ -33,7 +36,8 @@ class LatestLiveCapture:
                     self.last_frame_at = time.monotonic()
                     self._condition.notify_all()
         except Exception:
-            pass  # Source provider supplies the existing simulation fallback.
+            # Source provider supplies the existing simulation fallback; say why the capture ended.
+            logger.warning("Live capture stopped unexpectedly", exc_info=True)
         finally:
             release_capture(self.capture)
             with self._condition:

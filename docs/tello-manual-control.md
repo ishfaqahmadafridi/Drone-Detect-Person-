@@ -31,9 +31,13 @@ Manual flight remains the default. The separate **Control mode** section offers
    or review a ReID candidate labeled with its ground and aerial IDs. Selecting a
    candidate does not start movement. ReID scores are not identity probabilities.
 4. Select **Start autonomous follow**. The controller estimates the person's
-   changing position and apparent size across captured frames, anticipates their
-   short-term motion, and turns while moving forward/back. Speed changes with
-   position/size error and motion, with a bounded acceleration ramp.
+   changing position and apparent size across captured frames with a Kalman
+   filter, anticipates their short-term motion, and turns, slides sideways and
+   moves forward/back to keep them centred, climbing or descending to keep them
+   vertically centred inside a height band (never without a fresh height
+   reading). Speed changes with position/size error and motion, with a bounded
+   acceleration ramp. If the person is lost the drone hovers and keeps the lock
+   for `FOLLOW_LOSS_GRACE_SECONDS`; the same person returning resumes follow.
 5. Select **Manual control**, use any manual direction, **Stop / hover**, or
    **Land** to cancel following immediately. Manual pads retain their existing
    command magnitude; following uses a separate, bounded speed.
@@ -58,7 +62,9 @@ Defaults in `backend/.env.example`:
 | --- | --- | --- |
 | `FOLLOW_MAX_SPEED` | `30` | Maximum RC magnitude, configurable from 1 to 100 |
 | `FOLLOW_TARGET_TIMEOUT_SECONDS` | `0.75` | Maximum age of an accepted captured frame |
-| `FOLLOW_MIN_CONFIDENCE` | `0.5` | Minimum target detection confidence |
+| `FOLLOW_MIN_CONFIDENCE` | `0.5` | Minimum confidence to steer the drone |
+| `FOLLOW_LIST_MIN_CONFIDENCE` | `0.25` | Minimum confidence to list a person in the picker |
+| `FOLLOW_HOLD_MIN_CONFIDENCE` | `0.35` | Confidence below which an already-followed person is treated as lost (must lie between the list and steer thresholds) |
 | `FOLLOW_HORIZONTAL_DEADBAND` | `0.12` | Horizontal centering tolerance, normalized to half-width |
 | `FOLLOW_DESIRED_HEIGHT` | `0.45` | Desired bounding-box height as a fraction of image height |
 | `FOLLOW_HEIGHT_DEADBAND` | `0.05` | Box-height tolerance as a fraction of image height |
@@ -66,7 +72,13 @@ Defaults in `backend/.env.example`:
 | `FOLLOW_DISTANCE_GAIN` | `90` | Predicted box-height error to forward/back command |
 | `FOLLOW_PREDICTION_SECONDS` | `0.15` | Short look-ahead based on relative image velocity |
 | `FOLLOW_MAX_PREDICTION_SECONDS` | `0.3` | Maximum look-ahead including capture/inference delay |
-| `FOLLOW_VELOCITY_SMOOTHING_SECONDS` | `0.12` | Time constant for filtering image motion |
+| `FOLLOW_KALMAN_PROCESS_NOISE` | `0.5` | How quickly a person's image velocity may change (higher follows sharper moves, smooths less) |
+| `FOLLOW_KALMAN_MEASUREMENT_NOISE` | `0.03` | Box-centre noise as a fraction of the frame (higher smooths more) |
+| `FOLLOW_LATERAL_GAIN` | `20` | Horizontal error to sideways slide command; `0` turns it off |
+| `FOLLOW_VERTICAL_GAIN` | `40` | Vertical error to climb/descend command; `0` turns it off |
+| `FOLLOW_VERTICAL_DEADBAND` | `0.15` | Vertical centering tolerance, normalized to half-height |
+| `FOLLOW_MIN_HEIGHT_CM` / `FOLLOW_MAX_HEIGHT_CM` | `80` / `250` | Follow never descends below or climbs above this band |
+| `FOLLOW_LOSS_GRACE_SECONDS` | `5` | Hover and keep the lock this long after the person is lost; `0` stops at once |
 | `FOLLOW_MAX_IMAGE_VELOCITY` | `3` | Bound on normalized image velocity per second |
 | `FOLLOW_ACCELERATION` | `80` | Maximum RC command change per second |
 | `FOLLOW_FORWARD_ALIGNMENT_LIMIT` | `0.8` | Normalized horizontal offset beyond which advancing stops |
@@ -82,7 +94,7 @@ aircraft velocity measurements plus real flight tuning. Raising the speed cap
 does not establish the ability to track a running person.
 
 Box height is an image-size proxy, **not measured distance**. This feature has no
-obstacle avoidance, geofencing, or autonomous altitude control. Real flight and
+obstacle avoidance or geofencing; altitude changes stay inside the height band. Real flight and
 appropriate gains must be validated in a controlled clear area with manual
 override available. Automated tests exercise the controller and a local UDP
 emulator; they do not establish physical flight safety or tracking accuracy.

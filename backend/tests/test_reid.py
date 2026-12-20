@@ -56,6 +56,15 @@ class ReIDTests(unittest.TestCase):
         self.feed("aerial")
         self.service.process_once()
 
+    def test_encoding_is_held_while_autonomous_follow_needs_the_gpu(self):
+        steering = [True]
+        self.service.set_hold(lambda: steering[0])
+        self.ready()
+        self.assertEqual(self.service._worker, None)
+        steering[0] = False
+        self.service.process_once()
+        self.assertEqual(self.service.snapshot().status, "ready")
+
     def test_ranks_distinct_tracks_and_uses_rgb_clean_crops(self):
         self.ready()
         status = self.service.snapshot()
@@ -316,7 +325,7 @@ class ReIDTests(unittest.TestCase):
         # Exercise actual preprocessing/flip/normalization on CPU, without model weights.
         encoder = XTFCLIPEncoder.__new__(XTFCLIPEncoder)
         encoder.torch, encoder.device, encoder.model = torch, torch.device("cpu"), model
-        encoder.settings = replace(self.settings, ground_camera_id=2, aerial_camera_id=0)
+        encoder.settings = replace(self.settings, ground_camera_id=2, aerial_camera_id=0, flip_augmentation=True)
         from app.core.constants import XTFCLIP_PIXEL_MEAN, XTFCLIP_PIXEL_STD
         encoder.mean = torch.tensor(XTFCLIP_PIXEL_MEAN).view(1, 1, 3, 1, 1)
         encoder.std = torch.tensor(XTFCLIP_PIXEL_STD).view(1, 1, 3, 1, 1)

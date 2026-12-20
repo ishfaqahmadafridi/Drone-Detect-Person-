@@ -4,7 +4,7 @@ from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 from app.schemas.drone import DroneControlSession, DroneControlConnect, DroneControlAction, DroneControlInput, DroneControlStatus, DroneVideoStatus
 from app.services.drone_control.controller import drone_movement_controller
-from app.schemas.drone import DroneFollowRequest, DroneFollowTarget
+from app.schemas.drone import DroneFollowAvailability, DroneFollowRequest, DroneFollowTarget
 
 router = APIRouter(prefix="/drone/manual", tags=["Manual Drone Control"])
 
@@ -24,6 +24,11 @@ def follow_targets():
                     "ground_track_id": reference.ground_track_id, "similarity": candidate.similarity,
                 }))
     return options
+
+
+@router.get("/follow/availability", response_model=DroneFollowAvailability)
+def follow_availability():
+    return drone_movement_controller.follow_store.availability(drone_movement_controller.config.mode)
 
 
 @router.post("/follow", response_model=DroneControlStatus)

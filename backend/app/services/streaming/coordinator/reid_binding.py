@@ -9,6 +9,7 @@ def bind_reid(session, is_active=None):
     from app.services.reid.service import reid_service
     from app.services.drone_control.follow import follow_target_store
     session_key = uuid4().hex
+    reid_service.set_hold(lambda: follow_target_store.steering)
 
     def active():
         return is_active is None or is_active()

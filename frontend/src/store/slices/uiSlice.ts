@@ -10,6 +10,7 @@ const initialState: UIState = {
   activeSourceTab: "synthetic",
   sirenMuted: false,
   suspectPortraits: [],
+  actionError: "",
 };
 
 export const uiSlice = createSlice({
@@ -18,6 +19,9 @@ export const uiSlice = createSlice({
   reducers: {
     setSuspectPortraits: (state, action: PayloadAction<SuspectSnapshot[]>) => {
       state.suspectPortraits = action.payload;
+    },
+    setActionError: (state, action: PayloadAction<string>) => {
+      state.actionError = action.payload;
     },
     setIsEditingZone: (state, action: PayloadAction<boolean>) => {
       state.isEditingZone = action.payload;
@@ -34,5 +38,5 @@ export const uiSlice = createSlice({
   },
 });
 
-export const { setIsEditingZone, setSelectedSnapshot, setActiveSourceTab, setSirenMuted, setSuspectPortraits } = uiSlice.actions;
+export const { setIsEditingZone, setSelectedSnapshot, setActiveSourceTab, setSirenMuted, setSuspectPortraits, setActionError } = uiSlice.actions;
 export default uiSlice.reducer;

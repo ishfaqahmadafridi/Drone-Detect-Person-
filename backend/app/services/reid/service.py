@@ -26,6 +26,7 @@ class ReIDService:
         self.settings = settings or ReIDConfig()
         self._worker_factory = worker_factory
         self._background = background
+        self._hold = lambda: False
         self._lock = threading.RLock()
         self._wake = threading.Event()
         self._stop = threading.Event()
@@ -193,8 +194,14 @@ class ReIDService:
                 self._thread.start()
             self._wake.set()
 
+    def set_hold(self, hold):
+        """Skip encoding while hold() is true so detection keeps the whole GPU (autonomous follow)."""
+        self._hold = hold
+
     def _jobs(self, now):
         jobs = []
+        if self._hold():
+            return self._generation, jobs
         # Encode the ground query once. Aerial embeddings are refreshed fairly.
         sources = [("ground", ref) for ref in self._references.values() if ref.embedding is None]
         if self._references:

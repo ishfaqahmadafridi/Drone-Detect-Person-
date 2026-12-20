@@ -8,6 +8,13 @@ ROOT_DIR = os.path.dirname(BASE_DIR)
 DEFAULT_IOU_THRESHOLD = 0.45
 DEFAULT_TRACKER_NAME = "bytetrack.yaml"
 
+# Selectable aerial detection profiles (runtime switch on the dashboard).
+AERIAL_PROFILE_LABELS = {
+    "general": "General (close / forward-facing camera)",
+    "visdrone": "VisDrone (high-altitude, small people)",
+}
+AERIAL_DETECTION_PROFILES = tuple(AERIAL_PROFILE_LABELS)
+
 class AlertLevel:
     CLEAR = "CLEAR"               # 0 targets detected in airspace
     MONITORING = "MONITORING"     # 1 target detected (routine surveillance)
@@ -105,9 +112,16 @@ TELLO_CMD_TAKEOFF = "takeoff"
 TELLO_CMD_LAND = "land"
 TELLO_CMD_EMERGENCY = "emergency"
 TELLO_CMD_STREAM_ON = "streamon"
+TELLO_CMD_SET_FPS = "setfps"
+TELLO_CMD_SET_BITRATE = "setbitrate"
 TELLO_CMD_RC = "rc"
 TELLO_ACK_OK = "ok"
 # Acknowledged only after the manoeuvre completes, so they need the longer timeout.
+FOLLOW_LOST_REASON = "Target lost. Hovering and keeping the lock; follow resumes if the same person returns."
+FOLLOW_SLOW_FRAMES_REASON = "Detections are too slow or stale. Hovering and keeping the lock; follow resumes when frames are fresh."
+FOLLOW_SOURCE_REASON = "The live drone camera is not the active source. Hovering and keeping the lock."
+FOLLOW_RESUMED_REASON = "Target found again. Following."
+FOLLOW_GIVE_UP_REASON = "Target not seen again. Choose a person and lock again."
 TELLO_FLIGHT_COMMANDS = frozenset({TELLO_CMD_TAKEOFF, TELLO_CMD_LAND})
 TELLO_RECV_BUFFER_BYTES = 1024
 TELLO_MAX_DRAIN_PACKETS = 64
@@ -119,3 +133,23 @@ STREAM_SOURCE_TYPES_BY_VIEW = {
 }
 # Tello selection requires the session-authenticated manual camera endpoint.
 PUBLIC_STREAM_SOURCE_TYPES = frozenset({"synthetic", "file", "rtsp", "http", "webcam"})
+
+# Stream URL schemes; every source-type check reads these so the rules cannot drift apart.
+RTSP_URL_SCHEMES = ("rtsp://", "rtsps://")
+HTTP_URL_SCHEMES = ("http://", "https://")
+UDP_URL_SCHEMES = ("udp://",)
+NETWORK_URL_SCHEMES = RTSP_URL_SCHEMES + HTTP_URL_SCHEMES + UDP_URL_SCHEMES
+
+# Camera link probing (diagnostics only; never used by the vision loop).
+RTSP_DEFAULT_PORT = 554
+HTTP_DEFAULT_PORT = 80
+MOBILE_CAMERA_DEFAULT_PORT = 8080
+PROBE_HANDSHAKE_TIMEOUT_SECONDS = 1.0
+PROBE_RECV_BYTES = 512
+PROBE_USER_AGENT = "AERO-GUARD-PROBER"
+SYNTHETIC_PROBE_LATENCY_MS = 1.2
+SYNTHETIC_PROBE_URL = "synthetic://procedural"
+
+# Bump together with API_CONTRACT.expectedVersion in frontend/src/constants/tactical.ts whenever the HTTP API changes
+# in a way the frontend depends on. tests/test_api_contract.py fails if the two numbers differ.
+API_CONTRACT_VERSION = 2

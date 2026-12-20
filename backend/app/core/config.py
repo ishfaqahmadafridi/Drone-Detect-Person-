@@ -39,10 +39,19 @@ class TelloControlConfig:
     state_join_timeout: float = float(os.getenv("TELLO_STATE_JOIN_TIMEOUT_SECONDS", "1"))
     state_stale: float = float(os.getenv("TELLO_STATE_STALE_SECONDS", "2.0"))
     min_takeoff_battery: int = int(os.getenv("TELLO_MIN_TAKEOFF_BATTERY_PERCENT", "20"))
+    # Autonomous follow stops when fresh telemetry reads this height or lower: the aircraft is on the ground.
+    follow_grounded_height_cm: int = int(os.getenv("TELLO_FOLLOW_GROUNDED_HEIGHT_CM", "10"))
+    # SDK 2.0 camera tuning, sent best-effort after streamon. Empty disables a setting.
+    video_fps: str = os.getenv("TELLO_VIDEO_FPS", "middle").strip().lower()
+    video_bitrate: str = os.getenv("TELLO_VIDEO_BITRATE", "").strip()
 
     def __post_init__(self):
         if self.mode not in {"simulation", "tello"}:
             raise ValueError("DRONE_CONTROL_MODE must be simulation or tello")
+        if self.video_fps not in {"", "low", "middle", "high"}:
+            raise ValueError("TELLO_VIDEO_FPS must be empty, low, middle or high")
+        if self.video_bitrate not in {"", "0", "1", "2", "3", "4", "5"}:
+            raise ValueError("TELLO_VIDEO_BITRATE must be empty or 0-5")
         if min(self.command_timeout, self.send_interval, self.input_timeout,
                self.flight_command_timeout, self.state_stale,
                self.state_poll_interval, self.state_join_timeout) <= 0:
@@ -53,12 +62,23 @@ class TelloControlConfig:
             raise ValueError("Tello connect attempts must be >= 1 and command gap >= 0")
         if not 0 <= self.min_takeoff_battery <= 100:
             raise ValueError("Tello minimum takeoff battery must be 0-100")
+        if self.follow_grounded_height_cm < 0:
+            raise ValueError("Tello follow grounded height must be >= 0")
 
 TELLO_VIDEO_HOST = os.getenv("TELLO_VIDEO_HOST", "0.0.0.0")
 TELLO_VIDEO_PORT = int(os.getenv("TELLO_VIDEO_PORT", "11111"))
 TELLO_VIDEO_TIMEOUT_MS = int(os.getenv("TELLO_VIDEO_TIMEOUT_MS", "4000"))
 TELLO_VIDEO_STALE_SECONDS = float(os.getenv("TELLO_VIDEO_STALE_SECONDS", "3"))
-TELLO_VIDEO_URL = f"udp://{TELLO_VIDEO_HOST}:{TELLO_VIDEO_PORT}?overrun_nonfatal=1&timeout={TELLO_VIDEO_TIMEOUT_MS * 1000}"
+# Windows gives a UDP socket a tiny receive buffer; the Tello sends video in bursts, so a brief stall drops
+# packets and the decoder shows PPS/macroblock errors. A larger kernel buffer absorbs those bursts.
+TELLO_VIDEO_SOCKET_BUFFER_BYTES = int(os.getenv("TELLO_VIDEO_SOCKET_BUFFER_BYTES", str(4 * 1024 * 1024)))
+if TELLO_VIDEO_SOCKET_BUFFER_BYTES <= 0:
+    raise ValueError("TELLO_VIDEO_SOCKET_BUFFER_BYTES must be positive")
+# FFmpeg input flags for the Tello stream: do not hold frames back for smoothing, and decode without look-ahead.
+# These lower latency; packet loss then shows as brief glitches rather than a delayed picture. Empty disables.
+TELLO_VIDEO_FFMPEG_OPTIONS = os.getenv("TELLO_VIDEO_FFMPEG_OPTIONS", "fflags;nobuffer|flags;low_delay").strip()
+TELLO_VIDEO_URL = (f"udp://{TELLO_VIDEO_HOST}:{TELLO_VIDEO_PORT}?overrun_nonfatal=1"
+                   f"&buffer_size={TELLO_VIDEO_SOCKET_BUFFER_BYTES}&timeout={TELLO_VIDEO_TIMEOUT_MS * 1000}")
 
 
 @dataclass(frozen=True)
@@ -66,33 +86,50 @@ class FollowControlConfig:
     max_speed: int = int(os.getenv("FOLLOW_MAX_SPEED", "30"))
     target_timeout: float = float(os.getenv("FOLLOW_TARGET_TIMEOUT_SECONDS", "0.75"))
     min_confidence: float = float(os.getenv("FOLLOW_MIN_CONFIDENCE", "0.5"))
+    list_min_confidence: float = float(os.getenv("FOLLOW_LIST_MIN_CONFIDENCE", "0.25"))
+    hold_min_confidence: float = float(os.getenv("FOLLOW_HOLD_MIN_CONFIDENCE", "0.35"))
     horizontal_deadband: float = float(os.getenv("FOLLOW_HORIZONTAL_DEADBAND", "0.12"))
     height_deadband: float = float(os.getenv("FOLLOW_HEIGHT_DEADBAND", "0.05"))
     desired_height: float = float(os.getenv("FOLLOW_DESIRED_HEIGHT", "0.45"))
     yaw_gain: float = float(os.getenv("FOLLOW_YAW_GAIN", "60"))
+    # Sideways slide and climb/descend keep the person centred; a gain of 0 turns that axis off.
+    lateral_gain: float = float(os.getenv("FOLLOW_LATERAL_GAIN", "20"))
+    vertical_gain: float = float(os.getenv("FOLLOW_VERTICAL_GAIN", "40"))
+    vertical_deadband: float = float(os.getenv("FOLLOW_VERTICAL_DEADBAND", "0.15"))
+    min_height_cm: int = int(os.getenv("FOLLOW_MIN_HEIGHT_CM", "80"))
+    max_height_cm: int = int(os.getenv("FOLLOW_MAX_HEIGHT_CM", "250"))
     distance_gain: float = float(os.getenv("FOLLOW_DISTANCE_GAIN", "90"))
     prediction_seconds: float = float(os.getenv("FOLLOW_PREDICTION_SECONDS", "0.15"))
     max_prediction_seconds: float = float(os.getenv("FOLLOW_MAX_PREDICTION_SECONDS", "0.3"))
-    velocity_smoothing_seconds: float = float(os.getenv("FOLLOW_VELOCITY_SMOOTHING_SECONDS", "0.12"))
+    # Kalman filter on the person's image position: how fast they may accelerate, and how noisy a box is (both in
+    # image units; a box centre is typically good to about 3% of the frame).
+    kalman_process_noise: float = float(os.getenv("FOLLOW_KALMAN_PROCESS_NOISE", "0.5"))
+    kalman_measurement_noise: float = float(os.getenv("FOLLOW_KALMAN_MEASUREMENT_NOISE", "0.03"))
     max_image_velocity: float = float(os.getenv("FOLLOW_MAX_IMAGE_VELOCITY", "3"))
     acceleration: float = float(os.getenv("FOLLOW_ACCELERATION", "80"))
     forward_alignment_limit: float = float(os.getenv("FOLLOW_FORWARD_ALIGNMENT_LIMIT", "0.8"))
+    # Hover and keep the lock this long after the target is lost; 0 stops follow at the first loss.
+    loss_grace: float = float(os.getenv("FOLLOW_LOSS_GRACE_SECONDS", "5"))
 
     def __post_init__(self):
         if not all(math.isfinite(value) for value in vars(self).values()):
             raise ValueError("Follow settings must be finite")
         if not 1 <= self.max_speed <= 100 or self.target_timeout <= 0:
             raise ValueError("Follow speed must be 1-100 and target timeout must be positive")
-        if not 0 < self.min_confidence <= 1 or not 0 < self.desired_height < 1:
+        if not 0 < self.list_min_confidence <= self.hold_min_confidence <= self.min_confidence <= 1 or not 0 < self.desired_height < 1:
             raise ValueError("Invalid follow confidence or target height")
         if not 0 < self.horizontal_deadband < 1 or not 0 < self.height_deadband < 1:
             raise ValueError("Follow deadbands must be between zero and one")
-        if min(self.yaw_gain, self.distance_gain) <= 0:
-            raise ValueError("Follow gains must be positive")
+        if min(self.yaw_gain, self.distance_gain) <= 0 or min(self.lateral_gain, self.vertical_gain) < 0:
+            raise ValueError("Follow turn and distance gains must be positive; sideways and vertical gains cannot be negative")
+        if not 0 < self.vertical_deadband < 1 or not 0 < self.min_height_cm < self.max_height_cm:
+            raise ValueError("Follow vertical deadband must be between zero and one, and the height band must be ordered")
         if not 0 <= self.prediction_seconds <= self.max_prediction_seconds <= self.target_timeout:
             raise ValueError("Follow prediction must fit inside the target freshness window")
-        if min(self.velocity_smoothing_seconds, self.max_image_velocity, self.acceleration) <= 0:
-            raise ValueError("Follow motion smoothing, velocity bound and acceleration must be positive")
+        if min(self.kalman_process_noise, self.kalman_measurement_noise, self.max_image_velocity, self.acceleration) <= 0:
+            raise ValueError("Follow filter noise, velocity bound and acceleration must be positive")
+        if self.loss_grace < 0:
+            raise ValueError("Follow loss grace cannot be negative")
         if not self.horizontal_deadband < self.forward_alignment_limit <= 1:
             raise ValueError("Follow forward alignment limit must exceed the horizontal deadband")
 
@@ -110,6 +147,7 @@ from app.core.constants import (
     DEFAULT_SNAPSHOT_COOLDOWN_SECONDS,
     DEFAULT_GROUND_MODEL_NAME,
     DEFAULT_AERIAL_MODEL_NAME,
+    AERIAL_DETECTION_PROFILES,
     XTFCLIP_CHECKPOINT_SHA256,
 )
 
@@ -155,6 +193,8 @@ VIDEO_END_BEHAVIOR = os.getenv("VIDEO_END_BEHAVIOR", "loop")
 if VIDEO_END_BEHAVIOR not in {"hold", "loop"}:
     raise ValueError("VIDEO_END_BEHAVIOR must be hold or loop")
 STREAM_ASYNC_PREVIEW = os.getenv("STREAM_ASYNC_PREVIEW", "true").lower() == "true"
+# FP16 detection on CUDA: ~2.5x faster for the aerial model, which keeps follow targets fresh.
+DETECTION_HALF_PRECISION = os.getenv("DETECTION_HALF_PRECISION", "true").lower() == "true"
 STREAM_PREVIEW_FPS = max(1, int(os.getenv("STREAM_PREVIEW_FPS", "25")))
 STREAM_BOX_MAX_AGE_SECONDS = float(os.getenv("STREAM_BOX_MAX_AGE_SECONDS", "1.0"))
 STREAM_JPEG_QUALITY = int(os.getenv("STREAM_JPEG_QUALITY", "80"))
@@ -175,7 +215,7 @@ DB_CONNECTION_TIMEOUT_SECONDS = float(os.getenv("DB_CONNECTION_TIMEOUT_SECONDS",
 DB_BUSY_TIMEOUT_MS = int(os.getenv("DB_BUSY_TIMEOUT_MS", "10000"))
 
 AERIAL_DETECTION_PROFILE = os.getenv("AERIAL_DETECTION_PROFILE", "visdrone")
-if AERIAL_DETECTION_PROFILE not in {"visdrone", "general"}:
+if AERIAL_DETECTION_PROFILE not in AERIAL_DETECTION_PROFILES:
     raise ValueError("AERIAL_DETECTION_PROFILE must be visdrone or general")
 
 

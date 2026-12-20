@@ -9,6 +9,7 @@ import cv2
 
 from app.core.config import SYNTHETIC_VIDEO_PATH
 from app.utils.video_utils import create_synthetic_drone_video
+from app.utils.stream_url import is_http_url, is_rtsp_url
 
 
 class VideoSourceMetadata:
@@ -42,7 +43,7 @@ def resolve_video_source(source: str) -> VideoSourceMetadata:
         or (
             not os.path.exists(source)
             and not source.isdigit()
-            and not source.startswith(("rtsp://", "http://", "https://"))
+            and not (is_rtsp_url(source) or is_http_url(source))
         )
     ):
         if not os.path.exists(SYNTHETIC_VIDEO_PATH):

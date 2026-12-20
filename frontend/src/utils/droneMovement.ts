@@ -11,6 +11,7 @@ export function droneConnectionMessage(status: DroneControlStatus | null, pendin
   }
   if (status.flight_state === "unknown") return "Recovery required — aircraft state is unknown. Movement is disabled.";
   if (!status.connected) return "Drone disconnected — join TELLO Wi-Fi, then select Connect controls.";
+  if (status.telemetry && !status.telemetry.fresh) return DRONE_MOVEMENT.linkLostMessage;
   if (error) return "Controller needs attention — check the error below before sending commands.";
   return "SDK connected — Tello acknowledged the connection.";
 }
@@ -27,7 +28,7 @@ export function droneTelemetryTiles(status: DroneControlStatus | null): DroneTel
   return [
     { label: "Battery", value: reading(battery, "%"), warn: battery !== null && battery < DRONE_MOVEMENT.lowBatteryPercent },
     { label: "Height", value: reading(telemetry?.height_cm, " cm"), warn: false },
-    { label: "Temp", value: reading(telemetry?.temperature_high_c, " °C"), warn: false },
+    { label: "Temp", value: reading(telemetry?.temperature_high_c, " °C"), warn: (telemetry?.temperature_high_c ?? 0) >= DRONE_MOVEMENT.highTempC },
     {
       label: "Link",
       value: !telemetry ? "Waiting" : telemetry.fresh ? "Live" : `Stale ${telemetry.age_s.toFixed(1)} s`,
@@ -48,6 +49,11 @@ export function createDroneControlSessionId(): string {
   bytes[8] = (bytes[8] & 0x3f) | 0x80;
   const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+/** All axes zero: the explicit "hold still" packet used to re-establish manual control. */
+export function neutralDroneAxes(): DroneControlAxes {
+  return droneMovementAxes(new Set<DroneDirection>(), DRONE_MOVEMENT.defaultPower);
 }
 
 export function droneMovementAxes(held: ReadonlySet<DroneDirection>, power: number): DroneControlAxes {

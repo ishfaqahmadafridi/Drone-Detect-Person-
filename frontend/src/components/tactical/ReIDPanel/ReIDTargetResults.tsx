@@ -19,8 +19,7 @@ export function ReIDTargetResults({ target, pending, onConfirm }: ReIDTargetResu
           <p className={REID_UI.mutedClass}>{REID_UI.stateLabels[target.state]}</p>
           {target.state === "collecting" && (
             <p className={REID_UI.mutedClass}>
-              {target.samples}/{target.required_samples} frames.
-              Keep the person visible; reselect if their track was lost.
+              {target.samples}/{target.required_samples} frames. {REID_UI.collectingHint}
             </p>
           )}
         </div>

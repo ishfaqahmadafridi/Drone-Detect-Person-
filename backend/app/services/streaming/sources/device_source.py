@@ -1,4 +1,5 @@
 """Frame source facade for OpenCV webcams, network streams, and video files."""
+import logging
 import time
 from typing import Optional, Tuple, Union
 import numpy as np
@@ -10,6 +11,9 @@ from app.services.streaming.sources.device.capture import (
 )
 from app.services.streaming.sources.device.file_playback import FilePlayback
 from app.services.streaming.sources.device.live_capture import LatestLiveCapture
+from app.utils.stream_url import is_udp_url
+
+logger = logging.getLogger(__name__)
 
 
 class DeviceFrameSource(BaseFrameSource):
@@ -33,8 +37,7 @@ class DeviceFrameSource(BaseFrameSource):
     def _open(self):
         self.release()
         self._cap = open_capture(self.source_path, self.transport)
-        if (self.is_active and isinstance(self.source_path, str)
-                and self.source_path.lower().startswith("udp://")):
+        if self.is_active and is_udp_url(self.source_path):
             self._live_capture = LatestLiveCapture(self._cap)
 
     @property
@@ -84,8 +87,8 @@ class DeviceFrameSource(BaseFrameSource):
                 self._last_frame_at = time.monotonic()
                 return True, frame
         except Exception:
-            # The provider owns simulation fallback for unavailable captures.
-            pass
+            # The provider owns simulation fallback for unavailable captures; keep the cause diagnosable.
+            logger.debug("Device frame read failed; falling back", exc_info=True)
         time.sleep(DEVICE_READ_RETRY_SECONDS)
         return False, None
 

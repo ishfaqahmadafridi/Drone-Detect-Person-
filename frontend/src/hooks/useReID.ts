@@ -5,7 +5,8 @@ import { reidApi } from "@/services/api/reidApi";
 import { apiErrorMessage } from "@/utils/apiError";
 import { useAppSelector } from "@/store";
 
-export function useReID() {
+/** `enabled` lets a panel poll only while it is useful (for example while the drone controls are connected). */
+export function useReID(enabled = true) {
   const groundCameraId = useAppSelector(state => state.telemetry.primary_camera_ids.ground);
   const [status, setStatus] = useState<ReIDStatus | null>(null);
   const [error, setError] = useState("");
@@ -15,6 +16,7 @@ export function useReID() {
 
   useEffect(() => {
     mounted.current = true;
+    if (!enabled) return () => { mounted.current = false; };
     let disposed = false;
     let timer: ReturnType<typeof setTimeout>;
     const controller = new AbortController();
@@ -36,7 +38,7 @@ export function useReID() {
     };
     void poll();
     return () => { disposed = true; mounted.current = false; controller.abort(); clearTimeout(timer); };
-  }, []);
+  }, [enabled]);
 
   const reconnect = async () => {
     if (pending) return;

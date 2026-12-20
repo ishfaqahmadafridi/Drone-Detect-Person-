@@ -2,7 +2,7 @@
 Inference Profiles & Registry Loader for Multi-View Computer Vision.
 """
 
-from typing import Dict, Any
+from typing import Dict, Any, Optional
 from app.core.config import (
     INFERENCE_DEFAULT_PROFILES, AERIAL_DETECTION_PROFILE,
     GROUND_MODEL_NAME, AERIAL_MODEL_NAME,  # Backward-compatible configuration exports.
@@ -19,7 +19,7 @@ from app.services.inference.registry_loader import (
 DEFAULT_PROFILES = INFERENCE_DEFAULT_PROFILES
 
 
-def load_inference_profiles() -> Dict[str, Any]:
+def load_inference_profiles(aerial_profile: Optional[str] = None) -> Dict[str, Any]:
     """
     Loads inference profiles from models/registry.json if present,
     falling back to DEFAULT_PROFILES, and applies any environment overrides.
@@ -31,7 +31,7 @@ def load_inference_profiles() -> Dict[str, Any]:
 
     profiles = apply_profile_overrides(profiles)
 
-    if AERIAL_DETECTION_PROFILE == "general":
+    if (aerial_profile or AERIAL_DETECTION_PROFILE) == "general":
         profiles["aerial"] = dict(profiles["ground"])
         profiles["aerial"]["name"] = "Aerial / Elevated View (General Person)"
         profiles["aerial"]["description"] = "General person detection for nearby or elevated footage; evaluate high-altitude footage separately."
